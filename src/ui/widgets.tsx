@@ -1,10 +1,10 @@
 import { useCallback } from 'react';
-import { saveTransaction, deleteTransaction, setMeta } from '../db/repo';
+import { saveTransaction, deleteTransaction, setMeta, saveAccount, setAccountKind } from '../db/repo';
 import type { BudgetLine } from '../domain/budgets';
 import { formatKRW } from '../domain/money';
 import { periodLabel, shiftPeriod, samePeriod, type Period } from '../domain/period';
 import type { Suggestion } from '../domain/suggestions';
-import type { Category } from '../domain/types';
+import type { Account, Category, ID } from '../domain/types';
 import { useStore } from '../state/store';
 import { useUI } from '../state/ui';
 import { CategoryIcon, Progress } from './bits';
@@ -12,23 +12,50 @@ import { haptic } from './haptics';
 import { IconChevronLeft, IconChevronRight, IconX } from './icons';
 import { useNav } from './nav';
 
+/**
+ * Savings and goals need an account of type Savings. If none exists, ask which one it is,
+ * instead of leaving savings silently unavailable. `exclude` is the account money comes from.
+ */
+export function useChooseSavingsAccount() {
+  const s = useStore();
+  const ui = useUI();
+  return useCallback(
+    async (exclude?: ID): Promise<Account | undefined> => {
+      const existing = s.accounts.find((a) => a.kind === 'savings');
+      if (existing) return existing;
+      const pick = await ui.actionSheet({
+        title: 'Which account is your savings?',
+        message: 'Money you move there counts as saved and can be assigned to goals. You can change an account’s type later in Settings → Accounts.',
+        options: [...s.accounts.filter((a) => a.id !== exclude).map((a) => ({ label: a.name, value: a.id })), { label: 'Create a new “Savings” account', value: '__new' }],
+      });
+      if (!pick) return undefined;
+      if (pick === '__new') {
+        const id = await saveAccount({ name: 'Savings', kind: 'savings', openingBalance: 0 });
+        return { id, name: 'Savings', kind: 'savings', openingBalance: 0, order: s.accounts.length + 1, createdAt: Date.now() };
+      }
+      await setAccountKind(pick, 'savings');
+      const picked = s.accounts.find((a) => a.id === pick);
+      return picked ? { ...picked, kind: 'savings' } : undefined;
+    },
+    [s.accounts, ui],
+  );
+}
+
 /** One-tap transfer from the main spending account into savings, with undo. */
 export function useMoveToSavings() {
   const s = useStore();
   const ui = useUI();
+  const choose = useChooseSavingsAccount();
   return useCallback(
     async (amount: number, goalId?: string) => {
       const from = s.accounts.find((a) => a.kind !== 'savings');
-      const to = s.accounts.find((a) => a.kind === 'savings');
-      if (!from || !to) {
-        ui.toast('Add a savings account first');
-        return;
-      }
+      const to = from ? await choose(from.id) : undefined;
+      if (!from || !to) return;
       const id = await saveTransaction({ type: 'transfer', amount, date: s.today, accountId: from.id, toAccountId: to.id, note: '', ...(goalId ? { goalId } : {}) });
       haptic();
       ui.toast(`Moved ${formatKRW(amount)} to savings`, { label: 'Undo', run: () => void deleteTransaction(id) });
     },
-    [s.accounts, s.today, ui],
+    [s.accounts, s.today, ui, choose],
   );
 }
 

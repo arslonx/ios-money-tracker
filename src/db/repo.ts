@@ -1,5 +1,5 @@
 import { debtLine, findOpenDebt } from '../domain/debts';
-import type { Account, AppData, Budget, Category, Debt, DebtDirection, Goal, ID, MetaEntry, Transaction } from '../domain/types';
+import type { Account, AccountKind, AppData, Budget, Category, Debt, DebtDirection, Goal, ID, MetaEntry, Transaction } from '../domain/types';
 import { db, newId } from './db';
 
 export type TxInput = Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>;
@@ -56,6 +56,10 @@ export async function saveAccount(a: Omit<Account, 'id' | 'order' | 'createdAt'>
   const id = newId();
   await db.accounts.add({ ...a, id, order, createdAt: Date.now() });
   return id;
+}
+
+export async function setAccountKind(id: ID, kind: AccountKind): Promise<void> {
+  await db.accounts.update(id, { kind });
 }
 
 export async function accountUsage(id: ID): Promise<number> {

@@ -13,7 +13,7 @@ import { IconPlus } from '../ui/icons';
 import { useNav } from '../ui/nav';
 import { Page } from '../ui/Page';
 import { TxRow } from '../ui/TxRow';
-import { SuggestionCard, useDismissed, useMoveToSavings } from '../ui/widgets';
+import { SuggestionCard, useChooseSavingsAccount, useDismissed, useMoveToSavings } from '../ui/widgets';
 
 function planTag(plan: GoalPlan, goal: Goal) {
   if (plan.done) return <span className="tag green">Done 🎉</span>;
@@ -40,6 +40,7 @@ export function Savings() {
   const ui = useUI();
   const nav = useNav();
   const move = useMoveToSavings();
+  const chooseSavings = useChooseSavingsAccount();
   const [dismissed, dismiss] = useDismissed();
   const year = parseISO(s.today).y;
 
@@ -57,6 +58,20 @@ export function Savings() {
 
   return (
     <Page title="Savings" large>
+      {!s.accounts.some((a) => a.kind === 'savings') && (
+        <div className="banner caution">
+          <div className="e">🏦</div>
+          <div style={{ flex: 1 }}>
+            <div className="t">Choose your savings account</div>
+            <div className="d">None of your accounts is set to type Savings yet, so saving money and goals can’t work.</div>
+            <div className="acts">
+              <button className="btn small" onClick={() => void chooseSavings()}>
+                Choose account
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="card" style={{ marginBottom: 12 }}>
         <div className="card-title">Savings balance</div>
         <div className="hero-amount num">{formatKRW(savingsBalance)}</div>

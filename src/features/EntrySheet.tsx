@@ -8,6 +8,7 @@ import type { DebtAction, DebtDirection, ID, Transaction, TxType } from '../doma
 import { useStore } from '../state/store';
 import { useUI, type EntryPreset } from '../state/ui';
 import { CategoryIcon } from '../ui/bits';
+import { useChooseSavingsAccount } from '../ui/widgets';
 import { haptic } from '../ui/haptics';
 import { IconArrowRight, IconCalendar, IconCard, IconNote, IconTarget, IconTrash } from '../ui/icons';
 import { FakeField, NumPad, TextKeyboard } from '../ui/Keyboards';
@@ -35,6 +36,7 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
   const ui = useUI();
   const editing: Transaction | undefined = preset.editId ? s.transactions.find((t) => t.id === preset.editId) : undefined;
   const savingsAccount = s.accounts.find((a) => a.kind === 'savings');
+  const chooseSavings = useChooseSavingsAccount();
   const spendingAccount = s.accounts.find((a) => a.kind !== 'savings') ?? s.accounts[0];
 
   // Initial state comes from the transaction being edited, else the preset.
@@ -105,7 +107,7 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
     !overLimit &&
     Boolean(accountId) &&
     (mode === 'expense'
-      ? Boolean(categoryId) && (!isSavingsChip || Boolean(savingsAccount && savingsAccount.id !== accountId))
+      ? Boolean(categoryId) && (!isSavingsChip || !savingsAccount || savingsAccount.id !== accountId)
       : mode === 'income'
         ? Boolean(categoryId)
         : mode === 'transfer'
@@ -121,12 +123,17 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
 
   async function save() {
     if (!canSave || saving) return;
+    let savingsTo = savingsAccount;
+    if (isSavingsChip && !savingsTo) {
+      savingsTo = await chooseSavings(accountId);
+      if (!savingsTo) return;
+    }
     setSaving(true);
     try {
       const base = { amount: amountBuf.get(), date, note: noteBuf.get().trim(), accountId };
       let input: TxInput;
       if (isSavingsChip) {
-        input = { ...base, type: 'transfer', toAccountId: savingsAccount!.id, goalId: showGoal ? goalId : undefined };
+        input = { ...base, type: 'transfer', toAccountId: savingsTo!.id, goalId: showGoal ? goalId : undefined };
       } else if (mode === 'expense' || mode === 'income') {
         input = { ...base, type: mode, categoryId };
       } else if (mode === 'transfer') {
@@ -170,7 +177,7 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
   } else if (limit && !sub && (mode === 'transfer' || s.savingsIds.has(accountId))) {
     sub = `${formatKRW(limit.limit)} available`;
   }
-  const chipCount = (mode === 'expense' ? s.expenseCategories.length + (savingsAccount ? 1 : 0) : s.incomeCategories.length);
+  const chipCount = mode === 'expense' ? s.expenseCategories.length + 1 : s.incomeCategories.length;
 
   const accountSelect = (value: ID, onChange: (id: ID) => void, exclude?: ID) => (
     <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Account">
@@ -215,8 +222,12 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
                 <span className="ellipsis">{c.name}</span>
               </button>
             ))}
-            {mode === 'expense' && savingsAccount && (
-              <button className={`cat-chip${isSavingsChip ? ' on' : ''}`} style={{ ['--chip-color' as string]: 'var(--green)' }} onClick={() => setCategoryId(SAVINGS_CHIP)}>
+            {mode === 'expense' && (
+              <button className={`cat-chip${isSavingsChip ? ' on' : ''}`} style={{ ['--chip-color' as string]: 'var(--green)' }} onClick={() => {
+                  setCategoryId(SAVINGS_CHIP);
+                  if (!savingsAccount) void chooseSavings(accountId);
+                }}
+              >
                 <CategoryIcon category={{ icon: '💰', color: '#34C759' }} />
                 <span className="ellipsis">Savings</span>
               </button>

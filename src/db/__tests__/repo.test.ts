@@ -49,3 +49,12 @@ describe('repo', () => {
     expect(txs[0]).toMatchObject({ type: 'expense', accountId: 'acc-card' });
   });
 });
+
+describe('account type', () => {
+  it('can mark an account as savings', async () => {
+    const { setAccountKind } = await import('../repo');
+    const card = (await db.accounts.toArray()).find((a) => a.kind === 'card')!;
+    await setAccountKind(card.id, 'savings');
+    expect((await db.accounts.get(card.id))?.kind).toBe('savings');
+  });
+});
