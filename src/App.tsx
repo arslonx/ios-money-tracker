@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useDragControls, type PanInfo } from 'framer-m
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { requestPersistence } from './db/db';
 import { useUI } from './state/ui';
-import { IconChart, IconGear, IconHome, IconList, IconPiggy, IconPlus } from './ui/icons';
+import { IconChart, IconGear, IconHome, IconList, IconVault, IconPlus } from './ui/icons';
 import { NavContext, type NavApi } from './ui/nav';
 import { useKeyboardInset } from './ui/keyboard';
 import type { Route, TabId } from './screens/routes';
@@ -12,7 +12,7 @@ const TABS: Array<{ id: TabId; label: string; Icon: typeof IconHome }> = [
   { id: 'home', label: 'Home', Icon: IconHome },
   { id: 'transactions', label: 'Transactions', Icon: IconList },
   { id: 'stats', label: 'Stats', Icon: IconChart },
-  { id: 'savings', label: 'Savings', Icon: IconPiggy },
+  { id: 'savings', label: 'Savings', Icon: IconVault },
   { id: 'settings', label: 'Settings', Icon: IconGear },
 ];
 

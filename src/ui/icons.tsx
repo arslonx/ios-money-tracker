@@ -12,8 +12,13 @@ export const IconList = (p: P) => (
 export const IconChart = (p: P) => (
   <svg {...base(p)} fill="currentColor" stroke="none"><path d="M11 2.05V11a1 1 0 0 0 1 1h8.95A9.5 9.5 0 1 1 11 2.05Z" opacity=".9" /><path d="M13 2.05A9.5 9.5 0 0 1 21.95 10H13V2.05Z" /></svg>
 );
-export const IconPiggy = (p: P) => (
-  <svg {...base(p)} fill="currentColor" stroke="none"><path d="M10.5 5c-4.4 0-8 2.9-8 6.6 0 2 1 3.7 2.6 4.9V19a1 1 0 0 0 1 1h1.8a1 1 0 0 0 1-.8l.2-1c.7.2 1.5.2 2.3.2s1.5 0 2.2-.2l.2 1a1 1 0 0 0 1 .8h1.8a1 1 0 0 0 1-1v-2.3c.8-.6 1.4-1.3 1.8-2.1h.8a1 1 0 0 0 1-1v-2.4a1 1 0 0 0-1-1h-.9a7 7 0 0 0-1.5-2l.4-2.2a.5.5 0 0 0-.7-.5l-2.4 1.1A9.4 9.4 0 0 0 10.5 5Zm5 5.3a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8ZM8.4 7.1h4a.8.8 0 0 1 0 1.6h-4a.8.8 0 0 1 0-1.6Z" /></svg>
+export const IconVault = (p: P) => (
+  <svg {...base(p)} fill="currentColor" stroke="none">
+    <path fillRule="evenodd" d="M5.5 3h13A3 3 0 0 1 21.5 6v10.5a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM11 6.6a4.65 4.65 0 1 0 0 9.3 4.65 4.65 0 0 0 0-9.3Zm7.2 1.4a.8.8 0 0 0-.8.8v4.9a.8.8 0 0 0 1.6 0V8.8a.8.8 0 0 0-.8-.8Z" />
+    <path fillRule="evenodd" d="M11 8.15a3.1 3.1 0 1 1 0 6.2 3.1 3.1 0 0 1 0-6.2Zm0 2.05a1.05 1.05 0 1 0 0 2.1 1.05 1.05 0 0 0 0-2.1Z" />
+    <rect x="5" y="19.2" width="3.2" height="2" rx=".9" />
+    <rect x="15.8" y="19.2" width="3.2" height="2" rx=".9" />
+  </svg>
 );
 export const IconGear = (p: P) => (
   <svg {...base(p)} fill="currentColor" stroke="none"><path fillRule="evenodd" d="M10.3 2.4c.2-.8 3.2-.8 3.4 0l.4 1.8c.6.2 1.2.5 1.7.9l1.8-.6c.8-.3 2.3 2.3 1.7 2.9l-1.4 1.3a7.8 7.8 0 0 1 0 2l1.4 1.3c.6.6-.9 3.2-1.7 2.9l-1.8-.6c-.5.4-1.1.7-1.7.9l-.4 1.8c-.2.8-3.2.8-3.4 0l-.4-1.8a7 7 0 0 1-1.7-.9l-1.8.6c-.8.3-2.3-2.3-1.7-2.9l1.4-1.3a7.8 7.8 0 0 1 0-2L4.6 7.4c-.6-.6.9-3.2 1.7-2.9l1.8.6c.5-.4 1.1-.7 1.7-.9l.5-1.8ZM12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" transform="translate(0 1)" /></svg>
