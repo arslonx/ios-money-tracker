@@ -12,9 +12,13 @@ const BUFFER_RATIO = 0.05;
 const SUMMARY_DAYS = 7;
 const MIN_SUGGESTED_MOVE = 10_000;
 
+/** First day with real income or spending. Loans and transfers don't say anything about habits. */
 function firstTxDate(txs: readonly Transaction[]): ISODate | undefined {
   let first: ISODate | undefined;
-  for (const t of txs) if (!first || t.date < first) first = t.date;
+  for (const t of txs) {
+    if (t.type !== 'expense' && t.type !== 'income') continue;
+    if (!first || t.date < first) first = t.date;
+  }
   return first;
 }
 

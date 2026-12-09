@@ -72,6 +72,18 @@ describe('safeToSave', () => {
     expect(at(tx({ type: 'debt', debtAction: 'lend', debtId: 'd', amount: 40_000, date: '2026-12-10' }))).toBe(55_000);
     expect(at(tx({ type: 'debt', debtAction: 'borrow', debtId: 'e', amount: 40_000, date: '2026-12-10' }))).toBe(95_000);
   });
+  it('ignores an old loan when judging spending history (no free ride on an empty month)', () => {
+    const txs = [
+      tx({ type: 'debt', debtAction: 'lend', debtId: 'd', amount: 500_000, date: '2026-11-24' }),
+      tx({ type: 'income', amount: 1_000_000, date: '2026-12-01' }),
+      tx({ type: 'expense', amount: 450_000, date: '2026-12-05' }),
+    ];
+    const period = periodOf('2026-12-10', 1);
+    const f = forecastRemainingSpend(txs, period, '2026-12-10', 1);
+    expect(f.basis).toBe('pace');
+    expect(f.expectedRemaining).toBeGreaterThan(900_000);
+    expect(safeToSave(txs, period, '2026-12-10', 1, SAVINGS).amount).toBe(0);
+  });
   it('does not count money withdrawn from savings as spare', () => {
     const txs = [
       tx({ type: 'income', amount: 100_000, date: '2026-12-10' }),

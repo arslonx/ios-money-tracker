@@ -13,7 +13,7 @@ import { CategoryIcon, Chevron, Progress, Section } from '../ui/bits';
 import { useNav } from '../ui/nav';
 import { Page } from '../ui/Page';
 import { TxRow } from '../ui/TxRow';
-import { BudgetRow, SuggestionCard, useDismissed } from '../ui/widgets';
+import { BudgetRow, useDismissed } from '../ui/widgets';
 
 export const ACCOUNT_ICON: Record<string, string> = { card: '💳', savings: '🏦', cash: '💵', other: '👛' };
 
@@ -68,41 +68,37 @@ export function Home() {
         </div>
       )}
 
-      <div className="card" style={{ marginBottom: 12 }}>
-        <div className="card-title">Left this month</div>
-        <div className={`hero-amount num${totals.left < 0 ? ' neg' : ''}`}>{formatKRW(totals.left)}</div>
-        <div className="stat-row">
-          <div className="stat">
-            <div className="label">Income</div>
-            <div className="value num pos">{formatKRW(totals.income)}</div>
-          </div>
-          <div className="stat">
-            <div className="label">Spent</div>
-            <div className="value num">{formatKRW(totals.expense)}</div>
-          </div>
-          <div className="stat">
-            <div className="label">Saved</div>
-            <div className="value num">{formatKRW(totals.saved)}</div>
-          </div>
-        </div>
-        {totals.debt !== 0 && (
-          <button className="footnote muted num" style={{ display: 'block', marginTop: 10, textAlign: 'left' }} onClick={() => nav.push({ name: 'debts' })}>
-            {totals.debt < 0 ? `Includes ${formatKRW(-totals.debt)} lent out this month` : `Includes ${formatKRW(totals.debt)} borrowed or paid back to you`}
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="card-title">Total balance</div>
+        <div className={`hero-amount num${totalBalance < 0 ? ' neg' : ''}`}>{formatKRW(totalBalance)}</div>
+        {(debts.owedToMe > 0 || debts.iOwe > 0) && (
+          <button className="footnote muted num debt-line" onClick={() => nav.push({ name: 'debts' })}>
+            {[debts.owedToMe > 0 && `Owed to you ${formatKRW(debts.owedToMe)}`, debts.iOwe > 0 && `You owe ${formatKRW(debts.iOwe)}`].filter(Boolean).join(' · ')}
+            <Chevron />
           </button>
         )}
-        {budgets.overall && (
-          <button style={{ display: 'block', width: '100%', marginTop: 14, textAlign: 'left' }} onClick={() => nav.push({ name: 'budgets' })}>
-            <Progress ratio={budgets.overall.ratio} state={budgets.overall.state} />
-            <div className="footnote muted num" style={{ marginTop: 6 }}>
-              {budgets.overall.remaining >= 0
-                ? `${formatKRW(budgets.overall.remaining)} of ${formatKRW(budgets.overall.limit)} budget left`
-                : `${formatKRW(-budgets.overall.remaining)} over your ${formatKRW(budgets.overall.limit)} budget`}
+        <div className="card-sep">
+          <div className="caption muted" style={{ fontWeight: 600, textTransform: 'uppercase', marginBottom: 6 }}>This month</div>
+          <div className="stat-row two" style={{ marginTop: 0 }}>
+            <div className="stat">
+              <div className="label">In</div>
+              <div className="value num pos">{formatKRW(totals.income)}</div>
             </div>
-          </button>
-        )}
-        <div className="card-line">
-          <span className="subhead muted">Total balance</span>
-          <span className={`subhead num${totalBalance < 0 ? ' neg' : ''}`} style={{ fontWeight: 600 }}>{formatKRW(totalBalance)}</span>
+            <div className="stat">
+              <div className="label">Out</div>
+              <div className="value num">{formatKRW(totals.expense)}</div>
+            </div>
+          </div>
+          {budgets.overall && (
+            <button style={{ display: 'block', width: '100%', marginTop: 14, textAlign: 'left' }} onClick={() => nav.push({ name: 'budgets' })}>
+              <Progress ratio={budgets.overall.ratio} state={budgets.overall.state} />
+              <div className="footnote muted num" style={{ marginTop: 6 }}>
+                {budgets.overall.remaining >= 0
+                  ? `${formatKRW(budgets.overall.remaining)} of ${formatKRW(budgets.overall.limit)} budget left`
+                  : `${formatKRW(-budgets.overall.remaining)} over your ${formatKRW(budgets.overall.limit)} budget`}
+              </div>
+            </button>
+          )}
         </div>
       </div>
 
@@ -121,18 +117,7 @@ export function Home() {
         </div>
       )}
 
-      {suggestions[0] && (
-        <div style={{ marginBottom: 16 }}>
-          <SuggestionCard suggestion={suggestions[0]} onDismiss={() => dismiss(suggestions[0]!.id)} />
-          {suggestions.length > 1 && (
-            <button className="footnote tint" style={{ padding: '0 4px' }} onClick={() => nav.switchTab('savings')}>
-              {suggestions.length - 1} more suggestion{suggestions.length > 2 ? 's' : ''} in Savings
-            </button>
-          )}
-        </div>
-      )}
-
-      <Section header="Accounts" action={<span className="num" style={{ textTransform: 'none' }}>{formatKRW(totalBalance)}</span>}>
+      <Section header="Accounts">
         <div className="group">
           {s.accounts.map((a) => (
             <button key={a.id} className="cell with-icon" onClick={() => nav.push({ name: 'txList', title: a.name, filter: { accountIds: [a.id] } })}>
@@ -145,44 +130,28 @@ export function Home() {
         </div>
       </Section>
 
-      {(debts.owedToMe > 0 || debts.iOwe > 0) && (
-        <Section header="Lent & borrowed">
-          <div className="group">
-            <button className="cell with-icon" onClick={() => nav.push({ name: 'debts' })}>
-              <CategoryIcon category={{ icon: '🤝', color: '#5856D6' }} />
-              <span className="main">
-                {debts.owedToMe > 0 && (
-                  <span className="title">
-                    Owed to you <span className="num pos">{formatKRW(debts.owedToMe)}</span>
-                  </span>
-                )}
-                {debts.iOwe > 0 && (
-                  <span className={debts.owedToMe > 0 ? 'sub' : 'title'}>
-                    You owe <span className="num">{formatKRW(debts.iOwe)}</span>
-                  </span>
-                )}
-              </span>
-              <Chevron />
-            </button>
-          </div>
-        </Section>
-      )}
-
-      <Section header="Budgets" action={<button className="link" onClick={() => nav.push({ name: 'budgets' })}>{budgets.categories.length ? 'See all' : 'Set up'}</button>}>
-        {budgets.categories.length > 0 ? (
+      {budgets.categories.length > 0 && (
+        <Section header="Budgets" action={<button className="link" onClick={() => nav.push({ name: 'budgets' })}>See all</button>}>
           <div className="group">
             {budgets.categories.slice(0, 3).map((l) => (
               <BudgetRow key={l.budget.id} line={l} category={s.categoryById.get(l.budget.categoryId!)} onClick={() => nav.push({ name: 'budgets' })} />
             ))}
           </div>
-        ) : (
+        </Section>
+      )}
+
+      {suggestions.length > 0 && (
+        <Section>
           <div className="group">
-            <button className="cell action" onClick={() => nav.push({ name: 'budgets' })}>
-              Set monthly limits for categories
+            <button className="cell with-icon" onClick={() => nav.switchTab('savings')}>
+              <CategoryIcon category={{ icon: '💡', color: '#FF9500' }} />
+              <span className="main">Savings tips</span>
+              <span className="muted num">{suggestions.length}</span>
+              <Chevron />
             </button>
           </div>
-        )}
-      </Section>
+        </Section>
+      )}
 
       {!empty && (
         <Section header="Recent" action={<button className="link" onClick={() => nav.switchTab('transactions')}>See all</button>}>
