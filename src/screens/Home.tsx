@@ -13,7 +13,7 @@ import { CategoryIcon, Chevron, Progress, Section } from '../ui/bits';
 import { useNav } from '../ui/nav';
 import { Page } from '../ui/Page';
 import { TxRow } from '../ui/TxRow';
-import { BudgetRow, useDismissed } from '../ui/widgets';
+import { BudgetRow, SuggestionCard, useDismissed } from '../ui/widgets';
 
 export const ACCOUNT_ICON: Record<string, string> = { card: '💳', savings: '🏦', cash: '💵', other: '👛' };
 
@@ -79,7 +79,7 @@ export function Home() {
         )}
         <div className="card-sep">
           <div className="caption muted" style={{ fontWeight: 600, textTransform: 'uppercase', marginBottom: 6 }}>This month</div>
-          <div className="stat-row two" style={{ marginTop: 0 }}>
+          <div className="stat-row" style={{ marginTop: 0 }}>
             <div className="stat">
               <div className="label">In</div>
               <div className="value num pos">{formatKRW(totals.income)}</div>
@@ -87,6 +87,10 @@ export function Home() {
             <div className="stat">
               <div className="label">Out</div>
               <div className="value num">{formatKRW(totals.expense)}</div>
+            </div>
+            <div className="stat">
+              <div className="label">Saved</div>
+              <div className="value num">{formatKRW(totals.saved)}</div>
             </div>
           </div>
           {budgets.overall && (
@@ -117,6 +121,17 @@ export function Home() {
         </div>
       )}
 
+      {suggestions[0] && (
+        <div style={{ marginBottom: 16 }}>
+          <SuggestionCard suggestion={suggestions[0]} onDismiss={() => dismiss(suggestions[0]!.id)} />
+          {suggestions.length > 1 && (
+            <button className="footnote tint" style={{ padding: '0 4px' }} onClick={() => nav.switchTab('savings')}>
+              {suggestions.length - 1} more suggestion{suggestions.length > 2 ? 's' : ''} in Savings
+            </button>
+          )}
+        </div>
+      )}
+
       <Section header="Accounts">
         <div className="group">
           {s.accounts.map((a) => (
@@ -136,19 +151,6 @@ export function Home() {
             {budgets.categories.slice(0, 3).map((l) => (
               <BudgetRow key={l.budget.id} line={l} category={s.categoryById.get(l.budget.categoryId!)} onClick={() => nav.push({ name: 'budgets' })} />
             ))}
-          </div>
-        </Section>
-      )}
-
-      {suggestions.length > 0 && (
-        <Section>
-          <div className="group">
-            <button className="cell with-icon" onClick={() => nav.switchTab('savings')}>
-              <CategoryIcon category={{ icon: '💡', color: '#FF9500' }} />
-              <span className="main">Savings tips</span>
-              <span className="muted num">{suggestions.length}</span>
-              <Chevron />
-            </button>
           </div>
         </Section>
       )}
