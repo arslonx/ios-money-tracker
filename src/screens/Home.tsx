@@ -100,6 +100,10 @@ export function Home() {
             </div>
           </button>
         )}
+        <div className="card-line">
+          <span className="subhead muted">Total balance</span>
+          <span className={`subhead num${totalBalance < 0 ? ' neg' : ''}`} style={{ fontWeight: 600 }}>{formatKRW(totalBalance)}</span>
+        </div>
       </div>
 
       {empty && (
