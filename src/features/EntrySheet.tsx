@@ -191,7 +191,7 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
             ))}
             {mode === 'expense' && savingsAccount && (
               <button className={`cat-chip${isSavingsChip ? ' on' : ''}`} style={{ ['--chip-color' as string]: 'var(--green)' }} onClick={() => setCategoryId(SAVINGS_CHIP)}>
-                <CategoryIcon category={{ icon: '🐷', color: '#34C759' }} />
+                <CategoryIcon category={{ icon: '💰', color: '#34C759' }} />
                 <span className="ellipsis">Savings</span>
               </button>
             )}

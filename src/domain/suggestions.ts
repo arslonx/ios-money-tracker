@@ -302,7 +302,7 @@ export function buildSuggestions(input: SuggestionInput): Suggestion[] {
       out.push({
         id: `safe:${period.start}`,
         tone: 'positive',
-        icon: '🐷',
+        icon: '💰',
         title: `Safe to save: ${formatKRW(safe.amount)}`,
         detail:
           safe.expectedRemaining > 0
