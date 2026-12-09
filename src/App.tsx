@@ -17,7 +17,7 @@ const TABS: Array<{ id: TabId; label: string; Icon: typeof IconHome }> = [
 ];
 
 // Forms hide the + button so it doesn't cover their fields.
-const FORM_ROUTES = new Set<Route['name']>(['account', 'category', 'goalEdit', 'payday', 'backup']);
+const FORM_ROUTES = new Set<Route['name']>(['account', 'category', 'goalEdit', 'payday', 'backup', 'kbdTest']);
 
 const spring = { type: 'spring', damping: 36, stiffness: 340, mass: 1 } as const;
 let routeKey = 0;

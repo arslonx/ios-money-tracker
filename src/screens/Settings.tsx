@@ -102,6 +102,10 @@ export function Settings() {
             </span>
             <span className="value">{__APP_VERSION__}</span>
           </div>
+          <button className="cell" onClick={() => nav.push({ name: 'kbdTest' })}>
+            <span className="main">Keyboard speed test</span>
+            <Chevron />
+          </button>
           <div className="cell">
             <span className="main">Entries</span>
             <span className="value num">{s.transactions.length.toLocaleString('en-US')}</span>

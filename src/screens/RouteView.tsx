@@ -3,6 +3,7 @@ import { Backup } from './Backup';
 import { Budgets } from './Budgets';
 import { DebtDetail, Debts } from './Debts';
 import { Home } from './Home';
+import { KeyboardTest } from './KeyboardTest';
 import type { Route } from './routes';
 import { GoalDetail, GoalEdit, Savings } from './Savings';
 import { PaydayPicker, Settings } from './Settings';
@@ -16,6 +17,8 @@ export function RouteView({ route }: { route: Route }) {
       return { home: <Home />, transactions: <Transactions />, stats: <Stats />, savings: <Savings />, settings: <Settings /> }[route.tab];
     case 'accounts':
       return <Accounts />;
+    case 'kbdTest':
+      return <KeyboardTest />;
     case 'account':
       return <AccountEdit id={route.id} />;
     case 'categories':

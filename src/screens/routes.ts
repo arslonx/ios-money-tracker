@@ -16,4 +16,5 @@ export type Route =
   | { name: 'goalEdit'; id?: ID }
   | { name: 'backup' }
   | { name: 'payday' }
+  | { name: 'kbdTest' }
   | { name: 'txList'; title: string; filter: TxFilter };
