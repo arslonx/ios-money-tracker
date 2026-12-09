@@ -66,6 +66,12 @@ describe('safeToSave', () => {
     const txs = [tx({ type: 'income', amount: 100_000, date: '2026-12-10' }), tx({ type: 'expense', amount: 500_000, date: '2026-12-11' })];
     expect(safeToSave(txs, periodOf('2026-12-11'), '2026-12-11', PAYDAY, SAVINGS).amount).toBe(0);
   });
+  it('subtracts money lent out but never counts borrowed money as spare', () => {
+    const inc = tx({ type: 'income', amount: 100_000, date: '2026-12-10' });
+    const at = (extra: ReturnType<typeof tx>) => safeToSave([inc, extra], periodOf('2026-12-11'), '2026-12-11', PAYDAY, SAVINGS).amount;
+    expect(at(tx({ type: 'debt', debtAction: 'lend', debtId: 'd', amount: 40_000, date: '2026-12-10' }))).toBe(55_000);
+    expect(at(tx({ type: 'debt', debtAction: 'borrow', debtId: 'e', amount: 40_000, date: '2026-12-10' }))).toBe(95_000);
+  });
   it('does not count money withdrawn from savings as spare', () => {
     const txs = [
       tx({ type: 'income', amount: 100_000, date: '2026-12-10' }),

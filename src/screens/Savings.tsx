@@ -79,6 +79,7 @@ export function Savings() {
               ['Income', safe.income],
               ['Spent so far', -safe.spent],
               ['Already saved', -safe.saved],
+              ...(safe.lent < 0 ? [['Lent out', safe.lent]] : []),
               [`Expected until ${formatShortDate(s.period.end)}`, -safe.expectedRemaining],
               ['Small buffer (5%)', -safe.buffer],
             ].map(([k, v]) => (

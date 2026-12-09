@@ -28,7 +28,7 @@ describe('balances', () => {
 });
 
 describe('periodTotals', () => {
-  it('excludes transfers and debts from income/spending, counts savings', () => {
+  it('excludes transfers and debts from income/spending, counts savings and lending', () => {
     const p = periodOf('2026-12-15');
     const txs = [
       tx({ type: 'income', amount: 3_000_000, date: '2026-12-10' }),
@@ -38,7 +38,34 @@ describe('periodTotals', () => {
       tx({ type: 'transfer', amount: 200_000, date: '2026-12-21', accountId: 'sav', toAccountId: 'card' }),
       tx({ type: 'debt', debtAction: 'lend', debtId: 'd', amount: 70_000, date: '2026-12-22' }),
     ];
-    expect(periodTotals(txs, p, SAVINGS)).toEqual({ income: 3_000_000, expense: 100_000, saved: 300_000, left: 2_600_000 });
+    expect(periodTotals(txs, p, SAVINGS)).toEqual({ income: 3_000_000, expense: 100_000, saved: 300_000, debt: -70_000, left: 2_530_000 });
+  });
+});
+
+describe('lending and borrowing in what is left', () => {
+  const p = periodOf('2026-12-15');
+  const base = tx({ type: 'income', amount: 1_000_000, date: '2026-12-10' });
+  const left = (txs: ReturnType<typeof tx>[]) => periodTotals([base, ...txs], p, SAVINGS).left;
+  it('lending lowers it, getting paid back restores it', () => {
+    expect(left([tx({ type: 'debt', debtAction: 'lend', debtId: 'd', amount: 50_000, date: '2026-12-11' })])).toBe(950_000);
+    expect(
+      left([
+        tx({ type: 'debt', debtAction: 'lend', debtId: 'd', amount: 50_000, date: '2026-12-11' }),
+        tx({ type: 'debt', debtAction: 'collect', debtId: 'd', amount: 50_000, date: '2026-12-12' }),
+      ]),
+    ).toBe(1_000_000);
+  });
+  it('borrowing raises it, repaying lowers it again', () => {
+    expect(left([tx({ type: 'debt', debtAction: 'borrow', debtId: 'e', amount: 30_000, date: '2026-12-11' })])).toBe(1_030_000);
+    expect(
+      left([
+        tx({ type: 'debt', debtAction: 'borrow', debtId: 'e', amount: 30_000, date: '2026-12-11' }),
+        tx({ type: 'debt', debtAction: 'repay', debtId: 'e', amount: 30_000, date: '2026-12-12' }),
+      ]),
+    ).toBe(1_000_000);
+  });
+  it('ignores lending done from a savings account', () => {
+    expect(left([tx({ type: 'debt', debtAction: 'lend', debtId: 'd', amount: 50_000, date: '2026-12-11', accountId: 'sav' })])).toBe(1_000_000);
   });
 });
 

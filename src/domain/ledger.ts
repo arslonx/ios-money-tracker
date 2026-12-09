@@ -79,7 +79,9 @@ export interface PeriodTotals {
   expense: number;
   /** Net moved into savings during the period. */
   saved: number;
-  /** income - expense - saved: what's still free to use. */
+  /** Net money in from lending/borrowing on spending accounts: borrowed + paid back − lent − repaid. */
+  debt: number;
+  /** income - expense - saved + debt: what's still free to use. */
   left: number;
 }
 
@@ -87,13 +89,17 @@ export function periodTotals(txs: readonly Transaction[], period: Period, saving
   let income = 0;
   let expense = 0;
   let saved = 0;
+  let debt = 0;
   for (const tx of txs) {
     if (!inPeriod(tx.date, period)) continue;
     if (tx.type === 'income') income += tx.amount;
     else if (tx.type === 'expense') expense += tx.amount;
-    else saved += savedAmount(tx, savingsIds);
+    else if (tx.type === 'debt') {
+      // Lending from savings moves savings money, not this month's spending money.
+      if (tx.debtAction && !savingsIds.has(tx.accountId)) debt += DEBT_SIGN[tx.debtAction] * tx.amount;
+    } else saved += savedAmount(tx, savingsIds);
   }
-  return { income, expense, saved, left: income - expense - saved };
+  return { income, expense, saved, debt, left: income - expense - saved + debt };
 }
 
 export function expenseByCategory(txs: readonly Transaction[], period: Period): Map<ID, number> {

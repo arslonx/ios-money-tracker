@@ -85,6 +85,11 @@ export function Home() {
             <div className="value num">{formatKRW(totals.saved)}</div>
           </div>
         </div>
+        {totals.debt !== 0 && (
+          <button className="footnote muted num" style={{ display: 'block', marginTop: 10, textAlign: 'left' }} onClick={() => nav.push({ name: 'debts' })}>
+            {totals.debt < 0 ? `Includes ${formatKRW(-totals.debt)} lent out this month` : `Includes ${formatKRW(totals.debt)} borrowed or paid back to you`}
+          </button>
+        )}
         {budgets.overall && (
           <button style={{ display: 'block', width: '100%', marginTop: 14, textAlign: 'left' }} onClick={() => nav.push({ name: 'budgets' })}>
             <Progress ratio={budgets.overall.ratio} state={budgets.overall.state} />

@@ -68,6 +68,8 @@ export interface SafeToSave {
   income: number;
   spent: number;
   saved: number;
+  /** Net lent out this month (≤ 0). */
+  lent: number;
   expectedRemaining: number;
   buffer: number;
   basis: SpendForecast['basis'];
@@ -86,12 +88,15 @@ export function safeToSave(
   const buffer = roundUpTo(totals.income * BUFFER_RATIO, 1000);
   // Money taken back out of savings isn't new money to save again.
   const saved = Math.max(0, totals.saved);
-  const raw = totals.income - totals.expense - saved - forecast.expectedRemaining - buffer;
+  // Money lent out isn't there to save; borrowed money has to go back, so it never counts as spare.
+  const lent = Math.min(0, totals.debt);
+  const raw = totals.income - totals.expense - saved + lent - forecast.expectedRemaining - buffer;
   return {
     amount: roundDownTo(raw, 1000),
     income: totals.income,
     spent: totals.expense,
     saved,
+    lent,
     expectedRemaining: forecast.expectedRemaining,
     buffer,
     basis: forecast.basis,
