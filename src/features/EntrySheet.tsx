@@ -12,6 +12,7 @@ import { haptic } from '../ui/haptics';
 import { IconArrowRight, IconCalendar, IconCard, IconNote, IconTarget, IconTrash } from '../ui/icons';
 import { FakeField, NumPad, TextKeyboard } from '../ui/Keyboards';
 import { Segmented } from '../ui/Segmented';
+import { useBuffer, useBufferValue, type ValueBuffer } from '../ui/textBuffer';
 import { Sheet } from '../ui/Sheet';
 
 type Mode = 'expense' | 'income' | 'transfer' | 'debt';
@@ -59,16 +60,17 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
   }, []);
 
   const [mode, setMode] = useState<Mode>(init.mode);
-  const [amount, setAmount] = useState(init.amount);
+  const amountBuf = useBuffer(init.amount);
+  const hasAmount = useBufferValue(amountBuf, (v) => v > 0);
   const [categoryId, setCategoryId] = useState<string | undefined>(init.categoryId);
   const [accountId, setAccountId] = useState<ID>(init.accountId);
   const [toAccountId, setToAccountId] = useState<ID | undefined>(init.toAccountId);
   const [goalId, setGoalId] = useState<ID | undefined>(init.goalId);
   const [date, setDate] = useState(init.date);
-  const [note, setNote] = useState(init.note);
+  const noteBuf = useBuffer(init.note);
   const [noteOpen, setNoteOpen] = useState(Boolean(init.note));
   const [direction, setDirection] = useState<DebtDirection>(init.direction);
-  const [person, setPerson] = useState(init.person);
+  const personBuf = useBuffer(init.person);
   const [newPerson, setNewPerson] = useState(false);
   // Which in-app keyboard is showing: the number pad, or letters for the note / a new person's name.
   const [kb, setKb] = useState<'num' | 'note' | 'person'>('num');
@@ -77,6 +79,9 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
   const fixedDebt = init.debtId ? s.debtById.get(init.debtId) : undefined;
   const fixedAction: DebtAction | undefined = init.debtAction;
   const people = useMemo(() => knownPeople(s.debts), [s.debts]);
+  // Typed text lives in buffers; the sheet only re-renders when these derived values change.
+  const hasPerson = useBufferValue(personBuf, (v) => v.trim().length > 0);
+  const pickedPerson = useBufferValue(personBuf, (v) => (people.includes(v) ? v : ''));
   const goals = s.goals.filter((g) => !g.archivedAt || g.id === goalId);
 
   const isSavingsChip = mode === 'expense' && categoryId === SAVINGS_CHIP;
@@ -93,10 +98,10 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
     () => outflowLimit({ type: outType, accountId, toAccountId: outTo, goalId: outGoal, debtAction }, s.accounts, s.transactions, s.savingsIds, editing?.id),
     [outType, accountId, outTo, outGoal, debtAction, s.accounts, s.transactions, s.savingsIds, editing?.id],
   );
-  const overLimit = Boolean(limit && amount > limit.limit);
+  const overLimit = useBufferValue(amountBuf, (v) => Boolean(limit && v > limit.limit));
 
   const canSave =
-    amount > 0 &&
+    hasAmount &&
     !overLimit &&
     Boolean(accountId) &&
     (mode === 'expense'
@@ -105,7 +110,7 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
         ? Boolean(categoryId)
         : mode === 'transfer'
           ? Boolean(toAccountId && toAccountId !== accountId)
-          : Boolean(fixedDebt || person.trim()));
+          : Boolean(fixedDebt || hasPerson));
 
   const switchMode = (m: Mode) => {
     if (m === mode) return;
@@ -118,7 +123,7 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
     if (!canSave || saving) return;
     setSaving(true);
     try {
-      const base = { amount, date, note: note.trim(), accountId };
+      const base = { amount: amountBuf.get(), date, note: noteBuf.get().trim(), accountId };
       let input: TxInput;
       if (isSavingsChip) {
         input = { ...base, type: 'transfer', toAccountId: savingsAccount!.id, goalId: showGoal ? goalId : undefined };
@@ -127,7 +132,7 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
       } else if (mode === 'transfer') {
         input = { ...base, type: 'transfer', toAccountId, goalId: showGoal ? goalId : undefined };
       } else {
-        const debtId = fixedDebt?.id ?? (await ensureDebt(person, direction));
+        const debtId = fixedDebt?.id ?? (await ensureDebt(personBuf.get(), direction));
         input = { ...base, type: 'debt', debtId, debtAction };
       }
       await saveTransaction(compact(input), editing?.id);
@@ -149,7 +154,7 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
 
   const account = s.accountById.get(accountId);
   const dateLabel = date === todayISO() ? 'Today' : formatShortDate(date, date.slice(0, 4) !== todayISO().slice(0, 4));
-  const amountColor = amount > 0 && mode === 'income' ? 'var(--green)' : undefined;
+  const amountColor = hasAmount && mode === 'income' ? 'var(--green)' : undefined;
 
   let sub = '';
   if (fixedDebt) {
@@ -193,16 +198,7 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
         )}
       </div>
 
-      <button
-        type="button"
-        className={`amount-display num${amount === 0 ? ' placeholder' : ''}${amount >= 1e9 ? ' long' : ''}`}
-        style={{ color: subError ? 'var(--red)' : amountColor }}
-        onClick={() => setKb('num')}
-        aria-live="polite"
-      >
-        {formatKRW(amount)}
-        {kb === 'num' && <span className="caret" />}
-      </button>
+      <AmountDisplay buffer={amountBuf} color={subError ? 'var(--red)' : amountColor} caret={kb === 'num'} onClick={() => setKb('num')} />
       <div className="entry-sub" style={subError ? { color: 'var(--red)', fontWeight: 600 } : undefined}>{sub}</div>
 
       <div className="selector">
@@ -280,19 +276,19 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
             <div className="row-label">{direction === 'lent' ? 'To whom?' : 'From whom?'}</div>
             {newPerson || people.length === 0 ? (
               <div style={{ margin: '0 0 0' }}>
-                <FakeField value={person} placeholder="Name" active={kb === 'person'} onActivate={() => setKb('person')} />
+                <FakeField buffer={personBuf} placeholder="Name" active={kb === 'person'} onActivate={() => setKb('person')} />
               </div>
             ) : (
               <div className="chip-row" style={{ margin: 0 }}>
                 {people.map((p) => (
-                  <button key={p} className={`pill${p === person ? ' on' : ''}`} onClick={() => setPerson(p)}>
+                  <button key={p} className={`pill${p === pickedPerson ? ' on' : ''}`} onClick={() => personBuf.set(p)}>
                     {p}
                   </button>
                 ))}
                 <button
                   className="pill"
                   onClick={() => {
-                    setPerson('');
+                    personBuf.set('');
                     setNewPerson(true);
                     setKb('person');
                   }}
@@ -346,17 +342,16 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
         )}
       </div>
       {noteOpen && (
-        <FakeField value={note} placeholder="Add a note" active={kb === 'note'} onActivate={() => setKb('note')} icon={<IconNote style={{ width: 16, height: 16, color: 'var(--label-2)', flexShrink: 0 }} />} />
+        <FakeField buffer={noteBuf} placeholder="Add a note" active={kb === 'note'} onActivate={() => setKb('note')} icon={<IconNote style={{ width: 16, height: 16, color: 'var(--label-2)', flexShrink: 0 }} />} />
       )}
 
       <div className="keypad-area">
         {kb === 'num' ? (
-          <NumPad onKey={(k) => setAmount((v) => (k === 'back' ? backspace(v) : appendKey(v, k)))} />
+          <NumPad onKey={(k) => amountBuf.set((v) => (k === 'back' ? backspace(v) : appendKey(v, k)))} />
         ) : (
           <TextKeyboard
             key={kb}
-            value={kb === 'note' ? note : person}
-            onChange={kb === 'note' ? setNote : setPerson}
+            buffer={kb === 'note' ? noteBuf : personBuf}
             maxLength={kb === 'note' ? 200 : 40}
             onDone={() => setKb('num')}
           />
@@ -374,5 +369,16 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
         </div>
       </div>
     </Sheet>
+  );
+}
+
+/** Only this re-renders while typing an amount. */
+function AmountDisplay({ buffer, color, caret, onClick }: { buffer: ValueBuffer<number>; color?: string; caret: boolean; onClick: () => void }) {
+  const amount = useBufferValue(buffer);
+  return (
+    <button type="button" className={`amount-display num${amount === 0 ? ' placeholder' : ''}${amount >= 1e9 ? ' long' : ''}`} style={{ color }} onClick={onClick} aria-live="polite">
+      {formatKRW(amount)}
+      {caret && <span className="caret" />}
+    </button>
   );
 }

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { useBufferValue, type TextBuffer } from './textBuffer';
 import type { KeypadKey } from '../domain/money';
 import { IconBackspace } from './icons';
 
@@ -10,14 +11,15 @@ import { IconBackspace } from './icons';
 interface KeyProps {
   className?: string;
   label?: string;
-  /** Fires on touch-down and repeats while held (backspace). Otherwise fires on release. */
+  /** Repeats while held (backspace). */
   repeat?: boolean;
   onPress: () => void;
   children: ReactNode;
   ariaLabel?: string;
 }
 
-function Key({ className, label, repeat, onPress, children, ariaLabel }: KeyProps) {
+// Keys fire on touch-down so fast typing never waits for a finger to lift.
+const Key = memo(function Key({ className, label, repeat, onPress, children, ariaLabel }: KeyProps) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const press = useRef(onPress);
   press.current = onPress;
@@ -36,8 +38,8 @@ function Key({ className, label, repeat, onPress, children, ariaLabel }: KeyProp
         e.preventDefault();
         e.currentTarget.setPointerCapture?.(e.pointerId);
         e.currentTarget.classList.add('pressed');
+        press.current();
         if (repeat) {
-          press.current();
           const loop = (delay: number) => {
             timer.current = setTimeout(() => {
               press.current();
@@ -47,18 +49,14 @@ function Key({ className, label, repeat, onPress, children, ariaLabel }: KeyProp
           loop(420);
         }
       }}
-      onPointerUp={(e) => {
-        const wasPressed = e.currentTarget.classList.contains('pressed');
-        stop(e.currentTarget);
-        if (!repeat && wasPressed) press.current();
-      }}
+      onPointerUp={(e) => stop(e.currentTarget)}
       onPointerCancel={(e) => stop(e.currentTarget)}
       onContextMenu={(e) => e.preventDefault()}
     >
       {children}
     </button>
   );
-}
+});
 
 const NUM_KEYS: Array<[KeypadKey, string]> = [
   ['1', ''],
@@ -105,28 +103,22 @@ const ROWS: Record<Layer, [string, string, string]> = {
 
 const shouldCapitalize = (v: string) => v.length === 0 || /[.!?]\s+$/.test(v);
 
-export function TextKeyboard({
-  value,
-  onChange,
-  onDone,
-  maxLength = 200,
-}: {
-  value: string;
-  onChange: (update: (v: string) => string) => void;
-  onDone: () => void;
-  maxLength?: number;
-}) {
+export function TextKeyboard({ buffer, onDone, maxLength = 200 }: { buffer: TextBuffer; onDone: () => void; maxLength?: number }) {
   const [layer, setLayer] = useState<Layer>('abc');
-  const [shift, setShift] = useState<Shift>(() => (shouldCapitalize(value) ? 'on' : 'off'));
+  const [manual, setManual] = useState<Shift | null>(null);
+  // Like iOS: capital letter at the start and after a sentence ends. Subscribes to a boolean only,
+  // so the keyboard re-renders when that flips, not on every keystroke.
+  const autoCap = useBufferValue(buffer, shouldCapitalize);
+  const shift: Shift = manual ?? (autoCap ? 'on' : 'off');
+  const shiftRef = useRef(shift);
+  shiftRef.current = shift;
   const lastSpace = useRef(0);
   const lastShift = useRef(0);
 
-  // Like iOS: capital letter at the start and after a sentence ends.
-  useEffect(() => {
-    setShift((s) => (s === 'lock' ? s : shouldCapitalize(value) ? 'on' : 'off'));
-  }, [value]);
-
-  const insert = (s: string) => onChange((v) => (v.length >= maxLength ? v : v + s));
+  const insert = (s: string) => {
+    buffer.set((v) => (v.length >= maxLength ? v : v + s));
+    if (shiftRef.current !== 'lock') setManual(null);
+  };
   const rows = ROWS[layer];
   const upper = layer === 'abc' && shift !== 'off';
 
@@ -150,7 +142,8 @@ export function TextKeyboard({
             ariaLabel="Shift"
             onPress={() => {
               const now = Date.now();
-              setShift((s) => (now - lastShift.current < 350 ? 'lock' : s === 'off' ? 'on' : 'off'));
+              const cur = shiftRef.current;
+              setManual(now - lastShift.current < 350 ? 'lock' : cur === 'off' ? 'on' : 'off');
               lastShift.current = now;
             }}
           >
@@ -167,7 +160,7 @@ export function TextKeyboard({
         <div className="kgap" />
         {[...rows[2]].map(char)}
         <div className="kgap" />
-        <Key className="tk fn wide" ariaLabel="Delete" repeat onPress={() => onChange((v) => Array.from(v).slice(0, -1).join(''))}>
+        <Key className="tk fn wide" ariaLabel="Delete" repeat onPress={() => buffer.set((v) => Array.from(v).slice(0, -1).join(''))}>
           <IconBackspace />
         </Key>
       </div>
@@ -181,8 +174,9 @@ export function TextKeyboard({
           onPress={() => {
             const now = Date.now();
             // Double space types ". " like iOS.
-            onChange((v) => (now - lastSpace.current < 450 && /[^\s.!?] $/.test(v) ? `${v.slice(0, -1)}. ` : v.length >= maxLength ? v : `${v} `));
+            buffer.set((v) => (now - lastSpace.current < 450 && /[^\s.!?] $/.test(v) ? `${v.slice(0, -1)}. ` : v.length >= maxLength ? v : `${v} `));
             lastSpace.current = now;
+            if (shiftRef.current !== 'lock') setManual(null);
             if (layer !== 'abc') setLayer('abc');
           }}
         >
@@ -198,20 +192,21 @@ export function TextKeyboard({
   );
 }
 
-/** Looks like a text field; typing happens on TextKeyboard. */
+/** Looks like a text field; typing happens on TextKeyboard. Only this re-renders per keystroke. */
 export function FakeField({
-  value,
+  buffer,
   placeholder,
   active,
   onActivate,
   icon,
 }: {
-  value: string;
+  buffer: TextBuffer;
   placeholder: string;
   active: boolean;
   onActivate: () => void;
   icon?: ReactNode;
 }) {
+  const value = useBufferValue(buffer);
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
