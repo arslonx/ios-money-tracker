@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { accountUsage, categoryUsage, deleteAccount, deleteCategory, reorder, saveAccount, saveCategory } from '../db/repo';
 import { COLOR_CHOICES, EMOJI_CHOICES } from '../domain/defaults';
 import { formatShortDate, todayISO } from '../domain/dates';
+import { spendableBalance } from '../domain/ledger';
 import { formatKRW } from '../domain/money';
 import type { AccountKind, Category, CategoryKind, ID } from '../domain/types';
 import { useStore } from '../state/store';
@@ -19,7 +20,8 @@ import { ACCOUNT_ICON } from './Home';
 export function Accounts() {
   const s = useStore();
   const nav = useNav();
-  const total = [...s.balances.values()].reduce((a, b) => a + b, 0);
+  const total = spendableBalance(s.accounts, s.balances);
+  const hasSavings = s.accounts.some((a) => a.kind === 'savings');
   return (
     <Page title="Accounts" right={<button className="nav-btn" onClick={() => nav.push({ name: 'account' })}>Add</button>}>
       <Section footer="Expenses and income change the balance of the account you pick. Transfers move money between accounts and don’t count as spending.">
@@ -36,7 +38,10 @@ export function Accounts() {
             </button>
           ))}
           <div className="cell">
-            <span className="main headline">Total</span>
+            <span className="main">
+              <span className="title headline">Total balance</span>
+              {hasSavings && <span className="sub">Savings not included</span>}
+            </span>
             <span className="num headline">{formatKRW(total)}</span>
           </div>
         </div>

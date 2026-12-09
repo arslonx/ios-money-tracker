@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountBalances, filterTransactions, groupByDay, outflowLimit, periodTotals } from '../ledger';
+import { accountBalances, filterTransactions, groupByDay, outflowLimit, periodTotals, spendableBalance } from '../ledger';
 import { periodOf } from '../period';
 import type { Account } from '../types';
 import { SAVINGS, tx } from './fixtures';
@@ -128,5 +128,15 @@ describe('starting balance date', () => {
   });
   it('caps withdrawals using the same balance', () => {
     expect(outflowLimit({ type: 'transfer', accountId: 'card', toAccountId: 'sav' }, dated, txs, SAVINGS)?.limit).toBe(848_453);
+  });
+});
+
+describe('spendableBalance', () => {
+  it('leaves savings accounts out of the total', () => {
+    const txs = [tx({ type: 'transfer', amount: 40_000, date: '2026-12-10', toAccountId: 'sav' })];
+    const b = accountBalances(accounts, txs);
+    expect(b.get('card')).toBe(60_000);
+    expect(b.get('sav')).toBe(90_000);
+    expect(spendableBalance(accounts, b)).toBe(60_000);
   });
 });

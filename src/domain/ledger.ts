@@ -34,6 +34,13 @@ export function accountBalances(accounts: readonly Account[], txs: readonly Tran
   return balances;
 }
 
+/** Money you can spend: every account except savings accounts. */
+export function spendableBalance(accounts: readonly Account[], balances: ReadonlyMap<ID, number>): number {
+  let total = 0;
+  for (const a of accounts) if (a.kind !== 'savings') total += balances.get(a.id) ?? 0;
+  return total;
+}
+
 export function savingsAccountIds(accounts: readonly Account[]): Set<ID> {
   return new Set(accounts.filter((a) => a.kind === 'savings').map((a) => a.id));
 }

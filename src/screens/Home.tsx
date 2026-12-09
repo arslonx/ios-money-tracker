@@ -3,7 +3,7 @@ import { needsBackupReminder } from '../domain/backup';
 import { budgetLines } from '../domain/budgets';
 import { diffDays } from '../domain/dates';
 import { debtSummary } from '../domain/debts';
-import { periodTotals, sortTxDesc } from '../domain/ledger';
+import { periodTotals, sortTxDesc, spendableBalance } from '../domain/ledger';
 import { formatKRW } from '../domain/money';
 import { periodLabel } from '../domain/period';
 import { buildSuggestions } from '../domain/suggestions';
@@ -35,7 +35,7 @@ export function Home() {
   const recent = useMemo(() => [...s.transactions].sort(sortTxDesc).slice(0, 5), [s.transactions]);
 
   const daysLeft = diffDays(s.today, s.period.end) + 1;
-  const totalBalance = [...s.balances.values()].reduce((a, b) => a + b, 0);
+  const totalBalance = spendableBalance(s.accounts, s.balances);
   const firstData = s.transactions.reduce<number | undefined>((m, t) => (m === undefined || t.createdAt < m ? t.createdAt : m), undefined);
   const showBackup = needsBackupReminder(s.meta.get('lastBackupAt') as number | undefined, firstData) && !dismissed.has(`backup:${s.period.start}`);
   const empty = s.transactions.length === 0;
