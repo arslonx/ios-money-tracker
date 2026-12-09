@@ -20,11 +20,9 @@ export function AmountInput({
   const ref = useRef<HTMLInputElement>(null);
   const text = value > 0 ? formatKRW(value) : '';
 
+  // Opening a sheet focuses this field inside the tap (see focusAmount); this covers other paths.
   useEffect(() => {
-    if (!autoFocus) return;
-    // Wait for the sheet to slide in so iOS doesn't scroll the page to an off-screen field.
-    const t = setTimeout(() => ref.current?.focus({ preventScroll: true }), 320);
-    return () => clearTimeout(t);
+    if (autoFocus && document.activeElement !== ref.current) ref.current?.focus({ preventScroll: true });
   }, [autoFocus]);
 
   // Formatting rewrites the text, so keep the caret at the end where digits are typed.

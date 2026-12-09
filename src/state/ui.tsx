@@ -1,10 +1,9 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import type { DebtAction, DebtDirection, ID, ISODate, TxType } from '../domain/types';
 import { EntrySheet } from '../features/EntrySheet';
 import { AmountPrompt, type AmountPromptOptions } from '../features/AmountPrompt';
-import { primeKeyboard } from '../ui/keyboard';
 
 export interface EntryPreset {
   editId?: ID;
@@ -52,6 +51,10 @@ export const useUI = () => {
   return ui;
 };
 
+function focusAmount() {
+  document.querySelector<HTMLInputElement>('.sheet .amount-input')?.focus({ preventScroll: true });
+}
+
 export function UIProvider({ children }: { children: ReactNode }) {
   const [entry, setEntry] = useState<{ open: boolean; preset: EntryPreset; key: number }>({ open: false, preset: {}, key: 0 });
   const [sheet, setSheet] = useState<ActionSheetRequest | null>(null);
@@ -62,9 +65,9 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const api = useMemo<UIApi>(
     () => ({
       openEntry: (preset = {}) => {
-        // New entries start on the number pad; this must happen inside the tap.
-        if (!preset.editId && !preset.amount) primeKeyboard();
-        setEntry((e) => ({ open: true, preset, key: e.key + 1 }));
+        flushSync(() => setEntry((e) => ({ open: true, preset, key: e.key + 1 })));
+        // New entries start on the number pad. iOS only raises the keyboard for focus() inside the tap.
+        if (!preset.editId && !preset.amount) focusAmount();
       },
       actionSheet: (req) => new Promise((resolve) => setSheet({ ...req, resolve })),
       confirm: async ({ title, message, confirm, destructive }) =>
@@ -77,8 +80,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
         toastTimer.current = setTimeout(() => setToast(null), action ? 4500 : 2200);
       },
       promptAmount: (opts) => {
-        primeKeyboard();
-        return new Promise((resolve) => setAmountReq({ ...opts, resolve }));
+        return new Promise((resolve) => {
+          flushSync(() => setAmountReq({ ...opts, resolve }));
+          focusAmount();
+        });
       },
     }),
     [],

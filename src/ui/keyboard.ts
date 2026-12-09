@@ -14,53 +14,84 @@ function appHeight(): number {
   return h;
 }
 
-/** Sets --app-h (real app height) and --kb (on-screen keyboard height measured from the app's bottom). */
+const isTextField = (el: Element | null) => el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['date', 'file', 'checkbox', 'radio'].includes(el.type));
+
+/**
+ * Sets --app-h (real app height). While the keyboard is up, the whole app is pinned to the
+ * visible area above it (--vv-top/--vv-h), so whatever iOS scrolls to reveal a field, the
+ * layout lines up with the keyboard instead of being pushed off screen.
+ */
 export function useViewport(): void {
   useEffect(() => {
     const root = document.documentElement;
     const vv = window.visualViewport;
-    let appH = 0;
     const update = () => {
-      appH = appHeight();
+      const appH = appHeight();
       root.style.setProperty('--app-h', `${appH}px`);
-      if (!vv) return;
-      const kb = Math.max(0, Math.round(appH - vv.height - vv.offsetTop));
-      // Small differences are browser chrome, not a keyboard.
-      const open = kb > 120;
-      root.style.setProperty('--kb', `${open ? kb : 0}px`);
+      const open = Boolean(vv && vv.height < appH - 150 && isTextField(document.activeElement));
       root.classList.toggle('kb-open', open);
+      if (open && vv) {
+        root.style.setProperty('--vv-top', `${Math.round(vv.offsetTop)}px`);
+        root.style.setProperty('--vv-h', `${Math.round(vv.height)}px`);
+      } else {
+        root.style.removeProperty('--vv-top');
+        root.style.removeProperty('--vv-h');
+      }
     };
-    // iOS scrolls the (fixed) document to reveal inputs; put it back after.
-    const onFocusOut = () => setTimeout(() => window.scrollTo(0, 0), 50);
+    // Undo the page scroll iOS adds to reveal a field, once no field is focused any more.
+    const onFocusOut = () =>
+      setTimeout(() => {
+        if (isTextField(document.activeElement)) return;
+        window.scrollTo(0, 0);
+        update();
+      }, 60);
     update();
     vv?.addEventListener('resize', update);
     vv?.addEventListener('scroll', update);
     window.addEventListener('resize', update);
+    window.addEventListener('focusin', update);
     window.addEventListener('focusout', onFocusOut);
     return () => {
       vv?.removeEventListener('resize', update);
       vv?.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
+      window.removeEventListener('focusin', update);
       window.removeEventListener('focusout', onFocusOut);
     };
   }, []);
 }
 
 /**
- * iOS only raises the keyboard for focus() inside a tap handler. Focus a hidden numeric input
- * synchronously during the tap; the sheet's amount field takes focus over once it has mounted.
+ * Keeps the keyboard up when a button inside `container` is tapped (segments, chips, pills):
+ * buttons don't take focus, and if iOS blurs the field anyway, it's focused again in the tap.
  */
-export function primeKeyboard(): void {
-  let el = document.getElementById('kb-primer') as HTMLInputElement | null;
-  if (!el) {
-    el = document.createElement('input');
-    el.id = 'kb-primer';
-    el.type = 'text';
-    el.inputMode = 'numeric';
-    el.tabIndex = -1;
-    el.setAttribute('aria-hidden', 'true');
-    el.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;pointer-events:none;';
-    document.body.appendChild(el);
-  }
-  el.focus({ preventScroll: true });
+export function keepKeyboard(container: HTMLElement): () => void {
+  let last: HTMLElement | null = null;
+  let blurredAt = 0;
+  const onFocusIn = (e: FocusEvent) => {
+    if (isTextField(e.target as Element)) last = e.target as HTMLElement;
+  };
+  const onFocusOut = (e: FocusEvent) => {
+    if (e.target === last) blurredAt = Date.now();
+  };
+  const onMouseDown = (e: MouseEvent) => {
+    const t = e.target as Element;
+    if (t.closest('button') && !t.closest('input, select, textarea, label')) e.preventDefault();
+  };
+  const onClick = (e: MouseEvent) => {
+    const t = e.target as Element;
+    if (!t.closest('button') || !last || !last.isConnected) return;
+    if (document.activeElement === last || Date.now() - blurredAt > 600) return;
+    last.focus({ preventScroll: true });
+  };
+  container.addEventListener('focusin', onFocusIn);
+  container.addEventListener('focusout', onFocusOut);
+  container.addEventListener('mousedown', onMouseDown);
+  container.addEventListener('click', onClick);
+  return () => {
+    container.removeEventListener('focusin', onFocusIn);
+    container.removeEventListener('focusout', onFocusOut);
+    container.removeEventListener('mousedown', onMouseDown);
+    container.removeEventListener('click', onClick);
+  };
 }
