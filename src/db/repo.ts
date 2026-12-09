@@ -10,11 +10,11 @@ export async function saveTransaction(input: TxInput, id?: ID): Promise<ID> {
     const existing = await db.transactions.get(id);
     if (existing) {
       // put() replaces the record, so optional fields cleared in the form are really removed.
-      await db.transactions.put({ ...input, id, createdAt: existing.createdAt, updatedAt: now });
+      await db.transactions.put({ ...input, note: input.note ?? '', id, createdAt: existing.createdAt, updatedAt: now });
       return id;
     }
   }
-  const newTx: Transaction = { ...input, id: newId(), createdAt: now, updatedAt: now };
+  const newTx: Transaction = { ...input, note: input.note ?? '', id: newId(), createdAt: now, updatedAt: now };
   await db.transactions.add(newTx);
   return newTx.id;
 }
@@ -49,7 +49,7 @@ export async function restoreDeleted(d: Deleted): Promise<void> {
 // Accounts
 export async function saveAccount(a: Omit<Account, 'id' | 'order' | 'createdAt'> & { id?: ID }): Promise<ID> {
   if (a.id) {
-    await db.accounts.update(a.id, { name: a.name, kind: a.kind, openingBalance: a.openingBalance });
+    await db.accounts.update(a.id, { name: a.name, kind: a.kind, openingBalance: a.openingBalance, openingDate: a.openingDate });
     return a.id;
   }
   const order = (await db.accounts.count()) + 1;

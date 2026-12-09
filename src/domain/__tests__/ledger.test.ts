@@ -112,3 +112,21 @@ describe('outflowLimit', () => {
     expect(outflowLimit({ type: 'transfer', accountId: 'sav', toAccountId: 'card' }, accounts, [...base, w], SAVINGS, 'w')?.limit).toBe(250_000);
   });
 });
+
+describe('starting balance date', () => {
+  const dated: Account[] = [{ ...accounts[0]!, openingBalance: 358_453, openingDate: '2026-12-01' }, accounts[1]!];
+  const txs = [
+    tx({ type: 'debt', debtAction: 'lend', debtId: 'd', amount: 500_000, date: '2026-11-24' }),
+    tx({ type: 'debt', debtAction: 'collect', debtId: 'd', amount: 500_000, date: '2026-12-02' }),
+    tx({ type: 'expense', amount: 10_000, date: '2026-12-01' }),
+  ];
+  it('ignores entries before the date the balance was read', () => {
+    expect(accountBalances(dated, txs).get('card')).toBe(358_453 + 500_000 - 10_000);
+  });
+  it('counts everything when no date is set', () => {
+    expect(accountBalances([{ ...dated[0]!, openingDate: undefined }, accounts[1]!], txs).get('card')).toBe(358_453 - 10_000);
+  });
+  it('caps withdrawals using the same balance', () => {
+    expect(outflowLimit({ type: 'transfer', accountId: 'card', toAccountId: 'sav' }, dated, txs, SAVINGS)?.limit).toBe(848_453);
+  });
+});

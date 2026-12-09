@@ -15,6 +15,11 @@ export interface Account {
   kind: AccountKind;
   /** KRW, integer. May be negative (e.g. credit). */
   openingBalance: number;
+  /**
+   * The day openingBalance was read (e.g. from the bank app). Entries dated earlier are already
+   * part of it, so they don't change the balance again. They still count for lending and stats.
+   */
+  openingDate?: ISODate;
   order: number;
   createdAt: number;
 }

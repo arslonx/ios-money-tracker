@@ -2,6 +2,7 @@ import { Reorder, useDragControls } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { accountUsage, categoryUsage, deleteAccount, deleteCategory, reorder, saveAccount, saveCategory } from '../db/repo';
 import { COLOR_CHOICES, EMOJI_CHOICES } from '../domain/defaults';
+import { formatShortDate, todayISO } from '../domain/dates';
 import { formatKRW } from '../domain/money';
 import type { AccountKind, Category, CategoryKind, ID } from '../domain/types';
 import { useStore } from '../state/store';
@@ -59,12 +60,14 @@ export function AccountEdit({ id }: { id?: ID }) {
   const [name, setName] = useState(existing?.name ?? '');
   const [kind, setKind] = useState<AccountKind>(existing?.kind ?? 'card');
   const [opening, setOpening] = useState(existing?.openingBalance ?? 0);
+  // New accounts start from today's balance; existing ones keep whatever was set.
+  const [openingDate, setOpeningDate] = useState(existing ? (existing.openingDate ?? '') : todayISO());
   const valid = name.trim().length > 0;
   const balance = id ? (s.balances.get(id) ?? 0) : opening;
 
   const save = async () => {
     if (!valid) return;
-    await saveAccount({ id, name: name.trim(), kind, openingBalance: opening });
+    await saveAccount({ id, name: name.trim(), kind, openingBalance: opening, openingDate: openingDate || undefined });
     nav.pop();
   };
 
@@ -107,7 +110,14 @@ export function AccountEdit({ id }: { id?: ID }) {
       <Section header="Type" footer={kind === 'savings' ? 'Money moved here counts as saved, and can be assigned to goals.' : undefined}>
         <Segmented value={kind} options={KINDS} onChange={setKind} />
       </Section>
-      <Section header="Starting balance" footer={existing ? `Current balance: ${formatKRW(balance)}. Change the starting balance to correct it.` : 'What’s in this account right now. Leave ₩0 to start fresh.'}>
+      <Section
+        header="Starting balance"
+        footer={
+          (openingDate
+            ? `What your bank showed on ${formatShortDate(openingDate, openingDate.slice(0, 4) !== todayISO().slice(0, 4))}. Entries before that day are already in it, so they don’t change the balance (loans still count as owed).`
+            : 'Counted before all your entries. Set a date if you copied it from your bank on a specific day.') + (existing ? ` Current balance: ${formatKRW(balance)}.` : '')
+        }
+      >
         <div className="group">
           <button
             className="cell"
@@ -120,6 +130,21 @@ export function AccountEdit({ id }: { id?: ID }) {
             <span className="num">{formatKRW(opening)}</span>
             <Chevron />
           </button>
+          <label className="cell">
+            <span className="main">Balance on</span>
+            <input className="cell-input" type="date" value={openingDate} max={todayISO()} onChange={(e) => setOpeningDate(e.target.value)} style={{ maxWidth: 160 }} />
+            {openingDate && (
+              <button
+                className="tint subhead"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setOpeningDate('');
+                }}
+              >
+                Clear
+              </button>
+            )}
+          </label>
           <label className="cell">
             <span className="main">Negative (e.g. card debt)</span>
             <input type="checkbox" {...{ switch: '' }} checked={opening < 0} onChange={(e) => setOpening(e.target.checked ? -Math.abs(opening) : Math.abs(opening))} style={{ width: 20, height: 20 }} />

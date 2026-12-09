@@ -19,10 +19,16 @@ export function accountEffects(tx: Transaction): Array<[ID, number]> {
 
 export function accountBalances(accounts: readonly Account[], txs: readonly Transaction[], upTo?: ISODate): Map<ID, number> {
   const balances = new Map<ID, number>(accounts.map((a) => [a.id, a.openingBalance]));
+  const since = new Map<ID, ISODate>();
+  for (const a of accounts) if (a.openingDate) since.set(a.id, a.openingDate);
   for (const tx of txs) {
     if (upTo && tx.date > upTo) continue;
     for (const [id, delta] of accountEffects(tx)) {
-      if (balances.has(id)) balances.set(id, balances.get(id)! + delta);
+      if (!balances.has(id)) continue;
+      // Already included in the starting balance.
+      const from = since.get(id);
+      if (from && tx.date < from) continue;
+      balances.set(id, balances.get(id)! + delta);
     }
   }
   return balances;
@@ -186,7 +192,7 @@ export function filterTransactions(
     if (f.to && tx.date > f.to) return false;
     if (f.minAmount !== undefined && tx.amount < f.minAmount) return false;
     if (f.maxAmount !== undefined && tx.amount > f.maxAmount) return false;
-    if (q && !`${tx.note} ${lookupText(tx)}`.toLowerCase().includes(q)) return false;
+    if (q && !`${tx.note ?? ''} ${lookupText(tx)}`.toLowerCase().includes(q)) return false;
     return true;
   });
 }

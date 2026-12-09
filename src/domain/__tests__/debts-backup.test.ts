@@ -62,6 +62,18 @@ describe('backup', () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors[0]).toMatch(/missing account/);
   });
+  it('accepts a starting balance date and rejects a broken one', () => {
+    const withDate = (d: unknown) => JSON.parse(JSON.stringify(buildBackup({ ...data, accounts: [{ ...data.accounts[0]!, openingDate: d as string }] })));
+    expect(validateBackup(withDate('2026-12-01')).ok).toBe(true);
+    expect(validateBackup(withDate('Dec 1')).ok).toBe(false);
+  });
+  it('restores entries saved without a note field', () => {
+    const raw = JSON.parse(JSON.stringify(buildBackup(data)));
+    delete raw.data.transactions[0].note;
+    const r = validateBackup(raw);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.backup.data.transactions[0]!.note).toBe('');
+  });
   it('rejects duplicate ids', () => {
     const dup = buildBackup({ ...data, accounts: [data.accounts[0]!, data.accounts[0]!] });
     expect(validateBackup(JSON.parse(JSON.stringify(dup))).ok).toBe(false);

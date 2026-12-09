@@ -35,7 +35,7 @@ const TX_TYPES = ['expense', 'income', 'transfer', 'debt'];
 const DEBT_ACTIONS = ['lend', 'borrow', 'collect', 'repay'];
 
 function checkAccount(a: unknown): a is Account {
-  return isObj(a) && isNonEmpty(a.id) && isNonEmpty(a.name) && ACCOUNT_KINDS.includes(a.kind as string) && isInt(a.openingBalance) && isNum(a.order) && isNum(a.createdAt);
+  return isObj(a) && isNonEmpty(a.id) && isNonEmpty(a.name) && ACCOUNT_KINDS.includes(a.kind as string) && isInt(a.openingBalance) && optional(a.openingDate, isISODate) && isNum(a.order) && isNum(a.createdAt);
 }
 function checkCategory(c: unknown): c is Category {
   return isObj(c) && isNonEmpty(c.id) && isNonEmpty(c.name) && (c.kind === 'expense' || c.kind === 'income') && isStr(c.icon) && isStr(c.color) && isNum(c.order);
@@ -44,7 +44,7 @@ function checkTx(t: unknown): t is Transaction {
   return (
     isObj(t) && isNonEmpty(t.id) && TX_TYPES.includes(t.type as string) && isValidAmount(t.amount) && isISODate(t.date) &&
     isNonEmpty(t.accountId) && optional(t.toAccountId, isStr) && optional(t.categoryId, isStr) && optional(t.goalId, isStr) &&
-    optional(t.debtId, isStr) && optional(t.debtAction, (x) => DEBT_ACTIONS.includes(x as string)) && isStr(t.note) &&
+    optional(t.debtId, isStr) && optional(t.debtAction, (x) => DEBT_ACTIONS.includes(x as string)) && optional(t.note, isStr) &&
     isNum(t.createdAt) && isNum(t.updatedAt)
   );
 }
@@ -88,6 +88,8 @@ export function validateBackup(raw: unknown): ValidationResult {
   if (errors.length) return { ok: false, errors };
 
   const data = d as unknown as AppData;
+  // Older versions saved entries without a note field; restore them with an empty note.
+  data.transactions = data.transactions.map((t) => (typeof t.note === 'string' ? t : { ...t, note: '' }));
   const accountIds = new Set(data.accounts.map((a) => a.id));
   const categoryIds = new Set(data.categories.map((c) => c.id));
   const debtIds = new Set(data.debts.map((x) => x.id));
