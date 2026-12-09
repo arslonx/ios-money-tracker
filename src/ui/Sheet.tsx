@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useDragControls, type PanInfo } from 'framer-motion';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 interface Props {
@@ -18,6 +18,13 @@ const spring = { type: 'spring', damping: 34, stiffness: 380, mass: 0.9 } as con
 
 export function Sheet({ open, onClose, title, left, right, children, className, bare }: Props) {
   const controls = useDragControls();
+
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    // Drop the keyboard together with the sheet instead of after it.
+    if (wasOpen.current && !open && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    wasOpen.current = open;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

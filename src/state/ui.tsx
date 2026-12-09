@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import type { DebtAction, DebtDirection, ID, ISODate, TxType } from '../domain/types';
 import { EntrySheet } from '../features/EntrySheet';
 import { AmountPrompt, type AmountPromptOptions } from '../features/AmountPrompt';
+import { primeKeyboard } from '../ui/keyboard';
 
 export interface EntryPreset {
   editId?: ID;
@@ -60,7 +61,11 @@ export function UIProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo<UIApi>(
     () => ({
-      openEntry: (preset = {}) => setEntry((e) => ({ open: true, preset, key: e.key + 1 })),
+      openEntry: (preset = {}) => {
+        // New entries start on the number pad; this must happen inside the tap.
+        if (!preset.editId && !preset.amount) primeKeyboard();
+        setEntry((e) => ({ open: true, preset, key: e.key + 1 }));
+      },
       actionSheet: (req) => new Promise((resolve) => setSheet({ ...req, resolve })),
       confirm: async ({ title, message, confirm, destructive }) =>
         (await new Promise<string | null>((resolve) =>
@@ -71,7 +76,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
         setToast({ id: Date.now(), message, action });
         toastTimer.current = setTimeout(() => setToast(null), action ? 4500 : 2200);
       },
-      promptAmount: (opts) => new Promise((resolve) => setAmountReq({ ...opts, resolve })),
+      promptAmount: (opts) => {
+        primeKeyboard();
+        return new Promise((resolve) => setAmountReq({ ...opts, resolve }));
+      },
     }),
     [],
   );

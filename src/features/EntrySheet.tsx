@@ -2,14 +2,15 @@ import { useMemo, useState } from 'react';
 import { deleteTransaction, ensureDebt, restoreDeleted, saveTransaction, type TxInput } from '../db/repo';
 import { formatShortDate, todayISO } from '../domain/dates';
 import { debtLine, knownPeople } from '../domain/debts';
+import { outflowLimit } from '../domain/ledger';
 import { formatKRW } from '../domain/money';
-import type { DebtAction, DebtDirection, ID, Transaction } from '../domain/types';
+import type { DebtAction, DebtDirection, ID, Transaction, TxType } from '../domain/types';
 import { useStore } from '../state/store';
 import { useUI, type EntryPreset } from '../state/ui';
+import { AmountInput } from '../ui/AmountInput';
 import { CategoryIcon } from '../ui/bits';
 import { haptic } from '../ui/haptics';
 import { IconArrowRight, IconCalendar, IconCard, IconNote, IconTarget, IconTrash } from '../ui/icons';
-import { Keypad } from '../ui/Keypad';
 import { Segmented } from '../ui/Segmented';
 import { Sheet } from '../ui/Sheet';
 
@@ -81,8 +82,20 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
   const touchesSavings = Boolean(effectiveTo && (s.savingsIds.has(effectiveTo) || s.savingsIds.has(accountId)));
   const showGoal = touchesSavings && s.savingsIds.has(effectiveTo!) !== s.savingsIds.has(accountId) && goals.length > 0;
 
+  // Transfers and savings withdrawals can't take more than the source holds.
+  const debtAction: DebtAction = fixedAction ?? (direction === 'lent' ? 'lend' : 'borrow');
+  const outType: TxType = isSavingsChip ? 'transfer' : mode;
+  const outTo = isSavingsChip ? savingsAccount?.id : toAccountId;
+  const outGoal = showGoal ? goalId : undefined;
+  const limit = useMemo(
+    () => outflowLimit({ type: outType, accountId, toAccountId: outTo, goalId: outGoal, debtAction }, s.accounts, s.transactions, s.savingsIds, editing?.id),
+    [outType, accountId, outTo, outGoal, debtAction, s.accounts, s.transactions, s.savingsIds, editing?.id],
+  );
+  const overLimit = Boolean(limit && amount > limit.limit);
+
   const canSave =
     amount > 0 &&
+    !overLimit &&
     Boolean(accountId) &&
     (mode === 'expense'
       ? Boolean(categoryId) && (!isSavingsChip || Boolean(savingsAccount && savingsAccount.id !== accountId))
@@ -112,7 +125,6 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
         input = { ...base, type: 'transfer', toAccountId, goalId: showGoal ? goalId : undefined };
       } else {
         const debtId = fixedDebt?.id ?? (await ensureDebt(person, direction));
-        const debtAction = fixedAction ?? (direction === 'lent' ? 'lend' : 'borrow');
         input = { ...base, type: 'debt', debtId, debtAction };
       }
       await saveTransaction(compact(input), editing?.id);
@@ -134,7 +146,6 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
 
   const account = s.accountById.get(accountId);
   const dateLabel = date === todayISO() ? 'Today' : formatShortDate(date, date.slice(0, 4) !== todayISO().slice(0, 4));
-  const amountClass = amount === 0 ? ' placeholder' : '';
   const amountColor = amount > 0 && mode === 'income' ? 'var(--green)' : undefined;
 
   let sub = '';
@@ -143,6 +154,15 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
     const verb = fixedAction === 'collect' ? 'Repayment from' : fixedAction === 'repay' ? 'Repayment to' : fixedAction === 'lend' ? 'Lent to' : 'Borrowed from';
     sub = `${verb} ${fixedDebt.person} · ${formatKRW(line.outstanding)} outstanding`;
   } else if (isSavingsChip && savingsAccount) sub = `${account?.name ?? ''} → ${savingsAccount.name}`;
+  let subError = false;
+  if (limit && overLimit) {
+    subError = true;
+    const where = limit.source === 'goal' ? `saved for ${s.goalById.get(goalId!)?.name ?? 'this goal'}` : `in ${account?.name ?? 'this account'}`;
+    sub = limit.limit > 0 ? `Only ${formatKRW(limit.limit)} ${where}` : `Nothing ${where}`;
+  } else if (limit && !sub && (mode === 'transfer' || s.savingsIds.has(accountId))) {
+    sub = `${formatKRW(limit.limit)} available`;
+  }
+  const chipCount = (mode === 'expense' ? s.expenseCategories.length + (savingsAccount ? 1 : 0) : s.incomeCategories.length);
 
   const accountSelect = (value: ID, onChange: (id: ID) => void, exclude?: ID) => (
     <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Account">
@@ -170,14 +190,12 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
         )}
       </div>
 
-      <div className={`amount-display num${amountClass}${amount >= 1e9 ? ' long' : ''}`} style={{ color: amountColor }} aria-live="polite">
-        {formatKRW(amount)}
-      </div>
-      <div className="entry-sub">{sub}</div>
+      <AmountInput value={amount} onChange={setAmount} autoFocus={!editing && !preset.amount} style={{ color: subError ? 'var(--red)' : amountColor }} />
+      <div className="entry-sub" style={subError ? { color: 'var(--red)', fontWeight: 600 } : undefined}>{sub}</div>
 
       <div className="selector">
         {(mode === 'expense' || mode === 'income') && (
-          <div className="cat-grid">
+          <div className="cat-grid" style={{ gridTemplateColumns: chipCount <= 8 ? 'repeat(4, minmax(0, 1fr))' : `repeat(${Math.ceil(chipCount / 2)}, var(--chip-w))` }}>
             {(mode === 'expense' ? s.expenseCategories : s.incomeCategories).map((c) => (
               <button
                 key={c.id}
@@ -203,7 +221,14 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
             <div className="row-label">From</div>
             <div className="chip-row" style={{ margin: 0 }}>
               {s.accounts.map((a) => (
-                <button key={a.id} className={`pill${a.id === accountId ? ' on' : ''}`} onClick={() => setAccountId(a.id)}>
+                <button
+                  key={a.id}
+                  className={`pill${a.id === accountId ? ' on' : ''}`}
+                  onClick={() => {
+                    setAccountId(a.id);
+                    if (a.id === toAccountId) setToAccountId(s.accounts.find((x) => x.id !== a.id)?.id);
+                  }}
+                >
                   {a.name}
                 </button>
               ))}
@@ -308,8 +333,7 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
         </div>
       )}
 
-      <div className="keypad-area">
-        <Keypad value={amount} onChange={setAmount} />
+      <div className="save-area">
         <div className="save-row">
           {editing && (
             <button className="btn danger" onClick={remove} aria-label="Delete">

@@ -4,7 +4,7 @@ import { requestPersistence } from './db/db';
 import { useUI } from './state/ui';
 import { IconChart, IconGear, IconHome, IconList, IconVault, IconPlus } from './ui/icons';
 import { NavContext, type NavApi } from './ui/nav';
-import { useKeyboardInset } from './ui/keyboard';
+import { useViewport } from './ui/keyboard';
 import type { Route, TabId } from './screens/routes';
 import { RouteView } from './screens/RouteView';
 
@@ -59,7 +59,27 @@ export default function App() {
   const [stacks, setStacks] = useState<Record<TabId, Layer[]>>(() =>
     Object.fromEntries(TABS.map((t) => [t.id, [{ key: routeKey++, route: { name: 'root', tab: t.id } }]])) as Record<TabId, Layer[]>,
   );
-  useKeyboardInset();
+  useViewport();
+  const [fabAway, setFabAway] = useState(false);
+
+  // The + button steps aside while scrolling down so it never sits on content, and returns on scroll up.
+  useEffect(() => {
+    const last = new WeakMap<EventTarget, number>();
+    const onScroll = (e: Event) => {
+      const el = e.target as HTMLElement;
+      if (!el.hasAttribute?.('data-scroller')) return;
+      const y = el.scrollTop;
+      const prev = last.get(el) ?? 0;
+      last.set(el, y);
+      const atEnd = y + el.clientHeight >= el.scrollHeight - 8;
+      if (y < 40) setFabAway(false);
+      else if (atEnd || y - prev > 4) setFabAway(true);
+      else if (prev - y > 4) setFabAway(false);
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', onScroll, { capture: true });
+  }, []);
+  useEffect(() => setFabAway(false), [tab, stacks]);
 
   useEffect(() => {
     void requestPersistence();
@@ -93,7 +113,7 @@ export default function App() {
           </AnimatePresence>
         </div>
       ))}
-      <button className={`fab${FORM_ROUTES.has(stacks[tab].at(-1)!.route.name) ? ' hidden' : ''}`} aria-label="Add transaction" onClick={() => ui.openEntry()}>
+      <button className={`fab${FORM_ROUTES.has(stacks[tab].at(-1)!.route.name) || fabAway ? ' hidden' : ''}`} aria-label="Add transaction" onClick={() => ui.openEntry()}>
         <IconPlus />
       </button>
       <nav className="tabbar">

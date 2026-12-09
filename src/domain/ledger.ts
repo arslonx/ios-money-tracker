@@ -42,6 +42,38 @@ export function savedAmount(tx: Transaction, savingsIds: ReadonlySet<ID>): numbe
   return 0;
 }
 
+export interface OutflowLimit {
+  limit: number;
+  /** What runs out first: the account's balance or the money assigned to a goal. */
+  source: 'account' | 'goal';
+}
+
+/**
+ * Money can't leave an account (or a savings goal) that doesn't have it. Applies to every
+ * transfer, and to any outflow from a savings account. Expenses from spending accounts stay
+ * unlimited because not every income gets logged. Returns null when no limit applies.
+ */
+export function outflowLimit(
+  entry: Pick<Transaction, 'type' | 'accountId' | 'toAccountId' | 'goalId' | 'debtAction'>,
+  accounts: readonly Account[],
+  txs: readonly Transaction[],
+  savingsIds: ReadonlySet<ID>,
+  excludeId?: ID,
+): OutflowLimit | null {
+  const outflow = entry.type === 'expense' || entry.type === 'transfer' || (entry.type === 'debt' && (entry.debtAction === 'lend' || entry.debtAction === 'repay'));
+  if (!outflow || (entry.type !== 'transfer' && !savingsIds.has(entry.accountId))) return null;
+  const others = excludeId ? txs.filter((t) => t.id !== excludeId) : txs;
+  const balance = Math.max(0, accountBalances(accounts, others).get(entry.accountId) ?? 0);
+  const goalWithdrawal = entry.type === 'transfer' && entry.goalId && savingsIds.has(entry.accountId) && entry.toAccountId && !savingsIds.has(entry.toAccountId);
+  if (goalWithdrawal) {
+    let goal = 0;
+    for (const t of others) if (t.goalId === entry.goalId) goal += savedAmount(t, savingsIds);
+    goal = Math.max(0, goal);
+    if (goal < balance) return { limit: goal, source: 'goal' };
+  }
+  return { limit: balance, source: 'account' };
+}
+
 export interface PeriodTotals {
   income: number;
   expense: number;

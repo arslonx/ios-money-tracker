@@ -11,10 +11,11 @@ export function describeTx(s: Store, tx: Transaction) {
   if (tx.type === 'transfer') {
     const to = tx.toAccountId ? (s.accountById.get(tx.toAccountId)?.name ?? 'Deleted account') : '?';
     const toSavings = tx.toAccountId ? s.savingsIds.has(tx.toAccountId) && !s.savingsIds.has(tx.accountId) : false;
+    const fromSavings = tx.toAccountId ? s.savingsIds.has(tx.accountId) && !s.savingsIds.has(tx.toAccountId) : false;
     const goal = tx.goalId ? s.goalById.get(tx.goalId)?.name : undefined;
     return {
-      icon: { icon: toSavings ? '💰' : '🔁', color: toSavings ? '#34C759' : '#8E8E93' },
-      title: toSavings ? (goal ? `Saved for ${goal}` : 'Saved') : 'Transfer',
+      icon: { icon: toSavings ? '💰' : fromSavings ? '🏧' : '🔁', color: toSavings ? '#34C759' : fromSavings ? '#FF9500' : '#8E8E93' },
+      title: toSavings ? (goal ? `Saved for ${goal}` : 'Saved') : fromSavings ? (goal ? `Taken from ${goal}` : 'Taken from savings') : 'Transfer',
       sub: `${acc} → ${to}`,
       sign: 0 as const,
     };

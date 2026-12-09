@@ -66,6 +66,15 @@ describe('safeToSave', () => {
     const txs = [tx({ type: 'income', amount: 100_000, date: '2026-12-10' }), tx({ type: 'expense', amount: 500_000, date: '2026-12-11' })];
     expect(safeToSave(txs, periodOf('2026-12-11'), '2026-12-11', PAYDAY, SAVINGS).amount).toBe(0);
   });
+  it('does not count money withdrawn from savings as spare', () => {
+    const txs = [
+      tx({ type: 'income', amount: 100_000, date: '2026-12-10' }),
+      tx({ type: 'transfer', amount: 5_000_000, date: '2026-12-10', accountId: 'sav', toAccountId: 'card' }),
+    ];
+    const s = safeToSave(txs, periodOf('2026-12-11'), '2026-12-11', PAYDAY, SAVINGS);
+    expect(s.saved).toBe(0);
+    expect(s.amount).toBe(95_000);
+  });
 });
 
 describe('categoryAnomalies', () => {

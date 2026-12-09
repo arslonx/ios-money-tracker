@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountBalances, filterTransactions, groupByDay, periodTotals } from '../ledger';
+import { accountBalances, filterTransactions, groupByDay, outflowLimit, periodTotals } from '../ledger';
 import { periodOf } from '../period';
 import type { Account } from '../types';
 import { SAVINGS, tx } from './fixtures';
@@ -60,5 +60,28 @@ describe('grouping and filtering', () => {
     expect(filterTransactions(txs, { categoryIds: ['cafe', 'refund'] })).toHaveLength(2);
     expect(filterTransactions(txs, { minAmount: 5_000, maxAmount: 10_000 })).toHaveLength(1);
     expect(filterTransactions(txs, { from: '2026-12-12' })).toHaveLength(1);
+  });
+});
+
+describe('outflowLimit', () => {
+  const base = [
+    tx({ id: 'dep', type: 'transfer', amount: 200_000, date: '2026-12-10', toAccountId: 'sav', goalId: 'g' }),
+  ];
+  it('caps transfers at the source balance', () => {
+    expect(outflowLimit({ type: 'transfer', accountId: 'sav', toAccountId: 'card' }, accounts, base, SAVINGS)).toEqual({ limit: 250_000, source: 'account' });
+    expect(outflowLimit({ type: 'transfer', accountId: 'card', toAccountId: 'sav' }, accounts, base, SAVINGS)).toEqual({ limit: 0, source: 'account' });
+  });
+  it('caps goal withdrawals at what the goal holds', () => {
+    expect(outflowLimit({ type: 'transfer', accountId: 'sav', toAccountId: 'card', goalId: 'g' }, accounts, base, SAVINGS)).toEqual({ limit: 200_000, source: 'goal' });
+  });
+  it('limits any outflow from savings, but not card expenses or inflows', () => {
+    expect(outflowLimit({ type: 'expense', accountId: 'sav' }, accounts, base, SAVINGS)?.limit).toBe(250_000);
+    expect(outflowLimit({ type: 'debt', debtAction: 'lend', accountId: 'sav' }, accounts, base, SAVINGS)?.limit).toBe(250_000);
+    expect(outflowLimit({ type: 'expense', accountId: 'card' }, accounts, base, SAVINGS)).toBeNull();
+    expect(outflowLimit({ type: 'income', accountId: 'sav' }, accounts, base, SAVINGS)).toBeNull();
+  });
+  it('ignores the entry being edited', () => {
+    const w = tx({ id: 'w', type: 'transfer', amount: 250_000, date: '2026-12-11', accountId: 'sav', toAccountId: 'card' });
+    expect(outflowLimit({ type: 'transfer', accountId: 'sav', toAccountId: 'card' }, accounts, [...base, w], SAVINGS, 'w')?.limit).toBe(250_000);
   });
 });

@@ -73,7 +73,7 @@ export interface SafeToSave {
   basis: SpendForecast['basis'];
 }
 
-/** income − spent − already saved − expected remaining spending − 5% buffer, rounded down to ₩1,000. */
+/** income − spent − already saved (never below 0) − expected remaining spending − 5% buffer, rounded down to ₩1,000. */
 export function safeToSave(
   txs: readonly Transaction[],
   period: Period,
@@ -84,12 +84,14 @@ export function safeToSave(
   const totals = periodTotals(txs, period, savingsIds);
   const forecast = forecastRemainingSpend(txs, period, today, payday);
   const buffer = roundUpTo(totals.income * BUFFER_RATIO, 1000);
-  const raw = totals.income - totals.expense - totals.saved - forecast.expectedRemaining - buffer;
+  // Money taken back out of savings isn't new money to save again.
+  const saved = Math.max(0, totals.saved);
+  const raw = totals.income - totals.expense - saved - forecast.expectedRemaining - buffer;
   return {
     amount: roundDownTo(raw, 1000),
     income: totals.income,
     spent: totals.expense,
-    saved: totals.saved,
+    saved,
     expectedRemaining: forecast.expectedRemaining,
     buffer,
     basis: forecast.basis,
