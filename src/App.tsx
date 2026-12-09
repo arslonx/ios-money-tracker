@@ -81,6 +81,13 @@ export default function App() {
   }, []);
   useEffect(() => setFabAway(false), [tab, stacks]);
 
+  // Say so once after an update has been installed.
+  useEffect(() => {
+    const prev = localStorage.getItem('appVersion');
+    if (prev && prev !== __APP_VERSION__) ui.toast(`Updated to version ${__APP_VERSION__}`);
+    localStorage.setItem('appVersion', __APP_VERSION__);
+  }, [ui]);
+
   useEffect(() => {
     void requestPersistence();
     const stopZoom = (e: Event) => e.preventDefault();

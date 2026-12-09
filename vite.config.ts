@@ -2,13 +2,29 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { execSync } from 'node:child_process';
+
+// Version bumps with every commit on main: 1.0.<commit count>, plus the short commit id.
+function gitInfo(): { count: string; sha: string } {
+  try {
+    const run = (cmd: string) => execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    return { count: run('git rev-list --count HEAD'), sha: run('git rev-parse --short HEAD') };
+  } catch {
+    return { count: '0', sha: 'dev' };
+  }
+}
+const git = gitInfo();
+const [major = '1', minor = '0'] = (process.env.npm_package_version ?? '1.0.0').split('.');
 
 // GitHub Pages serves from /<repo>/; the deploy workflow sets BASE_PATH.
 const base = process.env.BASE_PATH ?? '/';
 
 export default defineConfig({
   base,
-  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '1.0.0') },
+  define: {
+    __APP_VERSION__: JSON.stringify(`${major}.${minor}.${git.count}`),
+    __APP_BUILD__: JSON.stringify(`${git.sha} · ${new Date().toISOString().slice(0, 10)}`),
+  },
   plugins: [
     react(),
     VitePWA({

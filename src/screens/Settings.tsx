@@ -96,7 +96,10 @@ export function Settings() {
       <Section footer="Won · made for one person and one iPhone. All amounts in Korean won.">
         <div className="group">
           <div className="cell">
-            <span className="main">Version</span>
+            <span className="main">
+              <span className="title">Version</span>
+              <span className="sub">Build {__APP_BUILD__}</span>
+            </span>
             <span className="value">{__APP_VERSION__}</span>
           </div>
           <div className="cell">
