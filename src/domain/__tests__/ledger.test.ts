@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { accountBalances, filterTransactions, groupByDay, periodTotals } from '../ledger';
+import { periodOf } from '../period';
+import type { Account } from '../types';
+import { SAVINGS, tx } from './fixtures';
+
+const accounts: Account[] = [
+  { id: 'card', name: 'Card', kind: 'card', openingBalance: 100_000, order: 0, createdAt: 0 },
+  { id: 'sav', name: 'Savings', kind: 'savings', openingBalance: 50_000, order: 1, createdAt: 0 },
+];
+
+describe('balances', () => {
+  it('applies expenses, income, transfers and debts', () => {
+    const txs = [
+      tx({ type: 'income', amount: 3_000_000, date: '2026-12-10' }),
+      tx({ type: 'expense', amount: 12_500, date: '2026-12-11' }),
+      tx({ type: 'transfer', amount: 500_000, date: '2026-12-11', toAccountId: 'sav' }),
+      tx({ type: 'debt', debtAction: 'lend', debtId: 'd', amount: 30_000, date: '2026-12-12' }),
+      tx({ type: 'debt', debtAction: 'collect', debtId: 'd', amount: 10_000, date: '2026-12-13' }),
+      tx({ type: 'debt', debtAction: 'borrow', debtId: 'e', amount: 5_000, date: '2026-12-13' }),
+      tx({ type: 'debt', debtAction: 'repay', debtId: 'e', amount: 5_000, date: '2026-12-14' }),
+    ];
+    const b = accountBalances(accounts, txs);
+    expect(b.get('card')).toBe(100_000 + 3_000_000 - 12_500 - 500_000 - 30_000 + 10_000);
+    expect(b.get('sav')).toBe(550_000);
+    expect(accountBalances(accounts, txs, '2026-12-10').get('card')).toBe(3_100_000);
+  });
+});
+
+describe('periodTotals', () => {
+  it('excludes transfers and debts from income/spending, counts savings', () => {
+    const p = periodOf('2026-12-15');
+    const txs = [
+      tx({ type: 'income', amount: 3_000_000, date: '2026-12-10' }),
+      tx({ type: 'expense', amount: 100_000, date: '2027-01-09' }),
+      tx({ type: 'expense', amount: 999, date: '2026-12-09' }), // previous period
+      tx({ type: 'transfer', amount: 500_000, date: '2026-12-20', toAccountId: 'sav' }),
+      tx({ type: 'transfer', amount: 200_000, date: '2026-12-21', accountId: 'sav', toAccountId: 'card' }),
+      tx({ type: 'debt', debtAction: 'lend', debtId: 'd', amount: 70_000, date: '2026-12-22' }),
+    ];
+    expect(periodTotals(txs, p, SAVINGS)).toEqual({ income: 3_000_000, expense: 100_000, saved: 300_000, left: 2_600_000 });
+  });
+});
+
+describe('grouping and filtering', () => {
+  const txs = [
+    tx({ type: 'expense', amount: 5_000, date: '2026-12-11', note: 'Coffee', categoryId: 'cafe' }),
+    tx({ type: 'expense', amount: 20_000, date: '2026-12-11', categoryId: 'food' }),
+    tx({ type: 'income', amount: 1_000, date: '2026-12-12', categoryId: 'refund' }),
+  ];
+  it('groups by day newest first with totals', () => {
+    const g = groupByDay(txs);
+    expect(g.map((x) => x.date)).toEqual(['2026-12-12', '2026-12-11']);
+    expect(g[1]!.expense).toBe(25_000);
+  });
+  it('filters by text, type, category and amount', () => {
+    expect(filterTransactions(txs, { text: 'coff' })).toHaveLength(1);
+    expect(filterTransactions(txs, { text: 'food' }, (t) => t.categoryId ?? '')).toHaveLength(1);
+    expect(filterTransactions(txs, { types: ['expense'] })).toHaveLength(2);
+    expect(filterTransactions(txs, { categoryIds: ['cafe', 'refund'] })).toHaveLength(2);
+    expect(filterTransactions(txs, { minAmount: 5_000, maxAmount: 10_000 })).toHaveLength(1);
+    expect(filterTransactions(txs, { from: '2026-12-12' })).toHaveLength(1);
+  });
+});
