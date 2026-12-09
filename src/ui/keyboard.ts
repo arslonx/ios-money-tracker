@@ -60,38 +60,3 @@ export function useViewport(): void {
     };
   }, []);
 }
-
-/**
- * Keeps the keyboard up when a button inside `container` is tapped (segments, chips, pills):
- * buttons don't take focus, and if iOS blurs the field anyway, it's focused again in the tap.
- */
-export function keepKeyboard(container: HTMLElement): () => void {
-  let last: HTMLElement | null = null;
-  let blurredAt = 0;
-  const onFocusIn = (e: FocusEvent) => {
-    if (isTextField(e.target as Element)) last = e.target as HTMLElement;
-  };
-  const onFocusOut = (e: FocusEvent) => {
-    if (e.target === last) blurredAt = Date.now();
-  };
-  const onMouseDown = (e: MouseEvent) => {
-    const t = e.target as Element;
-    if (t.closest('button') && !t.closest('input, select, textarea, label')) e.preventDefault();
-  };
-  const onClick = (e: MouseEvent) => {
-    const t = e.target as Element;
-    if (!t.closest('button') || !last || !last.isConnected) return;
-    if (document.activeElement === last || Date.now() - blurredAt > 600) return;
-    last.focus({ preventScroll: true });
-  };
-  container.addEventListener('focusin', onFocusIn);
-  container.addEventListener('focusout', onFocusOut);
-  container.addEventListener('mousedown', onMouseDown);
-  container.addEventListener('click', onClick);
-  return () => {
-    container.removeEventListener('focusin', onFocusIn);
-    container.removeEventListener('focusout', onFocusOut);
-    container.removeEventListener('mousedown', onMouseDown);
-    container.removeEventListener('click', onClick);
-  };
-}

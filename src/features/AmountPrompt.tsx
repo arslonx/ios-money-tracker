@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AmountInput } from '../ui/AmountInput';
+import { appendKey, backspace, formatKRW } from '../domain/money';
+import { NumPad } from '../ui/Keyboards';
 import { haptic } from '../ui/haptics';
 import { Sheet } from '../ui/Sheet';
 
@@ -39,9 +40,13 @@ export function AmountPrompt({ request, onDone }: { request: AmountPromptOptions
         ) : undefined
       }
     >
-      <AmountInput value={value} onChange={setValue} autoFocus={Boolean(request)} />
+      <div className={`amount-display num${value === 0 ? ' placeholder' : ''}`}>
+        {formatKRW(value)}
+        <span className="caret" />
+      </div>
       {request?.hint && <p className="footnote muted" style={{ textAlign: 'center', padding: '0 24px 8px' }}>{request.hint}</p>}
-      <div className="save-area">
+      <div className="keypad-area" style={{ marginTop: 8 }}>
+        <NumPad onKey={(k) => setValue((v) => (k === 'back' ? backspace(v) : appendKey(v, k)))} />
         <div className="save-row">
           <button
             className="btn"

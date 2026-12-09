@@ -3,14 +3,14 @@ import { deleteTransaction, ensureDebt, restoreDeleted, saveTransaction, type Tx
 import { formatShortDate, todayISO } from '../domain/dates';
 import { debtLine, knownPeople } from '../domain/debts';
 import { outflowLimit } from '../domain/ledger';
-import { formatKRW } from '../domain/money';
+import { appendKey, backspace, formatKRW } from '../domain/money';
 import type { DebtAction, DebtDirection, ID, Transaction, TxType } from '../domain/types';
 import { useStore } from '../state/store';
 import { useUI, type EntryPreset } from '../state/ui';
-import { AmountInput } from '../ui/AmountInput';
 import { CategoryIcon } from '../ui/bits';
 import { haptic } from '../ui/haptics';
 import { IconArrowRight, IconCalendar, IconCard, IconNote, IconTarget, IconTrash } from '../ui/icons';
+import { FakeField, NumPad, TextKeyboard } from '../ui/Keyboards';
 import { Segmented } from '../ui/Segmented';
 import { Sheet } from '../ui/Sheet';
 
@@ -70,6 +70,8 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
   const [direction, setDirection] = useState<DebtDirection>(init.direction);
   const [person, setPerson] = useState(init.person);
   const [newPerson, setNewPerson] = useState(false);
+  // Which in-app keyboard is showing: the number pad, or letters for the note / a new person's name.
+  const [kb, setKb] = useState<'num' | 'note' | 'person'>('num');
   const [saving, setSaving] = useState(false);
 
   const fixedDebt = init.debtId ? s.debtById.get(init.debtId) : undefined;
@@ -108,6 +110,7 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
   const switchMode = (m: Mode) => {
     if (m === mode) return;
     setMode(m);
+    if (kb === 'person') setKb('num');
     if (m === 'expense' || m === 'income') setCategoryId(undefined);
   };
 
@@ -190,7 +193,16 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
         )}
       </div>
 
-      <AmountInput value={amount} onChange={setAmount} autoFocus={!editing && !preset.amount} style={{ color: subError ? 'var(--red)' : amountColor }} />
+      <button
+        type="button"
+        className={`amount-display num${amount === 0 ? ' placeholder' : ''}${amount >= 1e9 ? ' long' : ''}`}
+        style={{ color: subError ? 'var(--red)' : amountColor }}
+        onClick={() => setKb('num')}
+        aria-live="polite"
+      >
+        {formatKRW(amount)}
+        {kb === 'num' && <span className="caret" />}
+      </button>
       <div className="entry-sub" style={subError ? { color: 'var(--red)', fontWeight: 600 } : undefined}>{sub}</div>
 
       <div className="selector">
@@ -267,8 +279,8 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
             </div>
             <div className="row-label">{direction === 'lent' ? 'To whom?' : 'From whom?'}</div>
             {newPerson || people.length === 0 ? (
-              <div className="note-input" style={{ marginBottom: 0 }}>
-                <input autoFocus={people.length > 0} placeholder="Name" value={person} onChange={(e) => setPerson(e.target.value)} enterKeyHint="done" maxLength={40} />
+              <div style={{ margin: '0 0 0' }}>
+                <FakeField value={person} placeholder="Name" active={kb === 'person'} onActivate={() => setKb('person')} />
               </div>
             ) : (
               <div className="chip-row" style={{ margin: 0 }}>
@@ -282,6 +294,7 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
                   onClick={() => {
                     setPerson('');
                     setNewPerson(true);
+                    setKb('person');
                   }}
                 >
                   + New person
@@ -320,20 +333,34 @@ export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: E
           </label>
         )}
         {!noteOpen && (
-          <button className="pill" onClick={() => setNoteOpen(true)}>
+          <button
+            className="pill"
+            onClick={() => {
+              setNoteOpen(true);
+              setKb('note');
+            }}
+          >
             <IconNote />
             Note
           </button>
         )}
       </div>
       {noteOpen && (
-        <div className="note-input">
-          <IconNote style={{ width: 16, height: 16, color: 'var(--label-2)' }} />
-          <input autoFocus={!note} placeholder="Add a note" value={note} onChange={(e) => setNote(e.target.value)} enterKeyHint="done" maxLength={200} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
-        </div>
+        <FakeField value={note} placeholder="Add a note" active={kb === 'note'} onActivate={() => setKb('note')} icon={<IconNote style={{ width: 16, height: 16, color: 'var(--label-2)', flexShrink: 0 }} />} />
       )}
 
-      <div className="save-area">
+      <div className="keypad-area">
+        {kb === 'num' ? (
+          <NumPad onKey={(k) => setAmount((v) => (k === 'back' ? backspace(v) : appendKey(v, k)))} />
+        ) : (
+          <TextKeyboard
+            key={kb}
+            value={kb === 'note' ? note : person}
+            onChange={kb === 'note' ? setNote : setPerson}
+            maxLength={kb === 'note' ? 200 : 40}
+            onDone={() => setKb('num')}
+          />
+        )}
         <div className="save-row">
           {editing && (
             <button className="btn danger" onClick={remove} aria-label="Delete">

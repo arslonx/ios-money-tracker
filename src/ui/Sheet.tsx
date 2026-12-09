@@ -1,7 +1,6 @@
 import { AnimatePresence, motion, useDragControls, type PanInfo } from 'framer-motion';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { keepKeyboard } from './keyboard';
 
 interface Props {
   open: boolean;
@@ -19,9 +18,6 @@ const spring = { type: 'spring', damping: 34, stiffness: 380, mass: 0.9 } as con
 
 export function Sheet({ open, onClose, title, left, right, children, className, bare }: Props) {
   const controls = useDragControls();
-
-  const sheetRef = useRef<HTMLDivElement>(null);
-  useEffect(() => (open && sheetRef.current ? keepKeyboard(sheetRef.current) : undefined), [open]);
 
   const wasOpen = useRef(open);
   useEffect(() => {
@@ -56,7 +52,6 @@ export function Sheet({ open, onClose, title, left, right, children, className, 
           />
           <motion.div
             key="sheet"
-            ref={sheetRef}
             className={`sheet ${className ?? ''}`}
             role="dialog"
             aria-modal="true"
