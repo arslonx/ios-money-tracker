@@ -1,0 +1,327 @@
+import { useMemo, useState } from 'react';
+import { deleteTransaction, ensureDebt, restoreDeleted, saveTransaction, type TxInput } from '../db/repo';
+import { formatShortDate, todayISO } from '../domain/dates';
+import { debtLine, knownPeople } from '../domain/debts';
+import { formatKRW } from '../domain/money';
+import type { DebtAction, DebtDirection, ID, Transaction } from '../domain/types';
+import { useStore } from '../state/store';
+import { useUI, type EntryPreset } from '../state/ui';
+import { CategoryIcon } from '../ui/bits';
+import { haptic } from '../ui/haptics';
+import { IconArrowRight, IconCalendar, IconCard, IconNote, IconTarget, IconTrash } from '../ui/icons';
+import { Keypad } from '../ui/Keypad';
+import { Segmented } from '../ui/Segmented';
+import { Sheet } from '../ui/Sheet';
+
+type Mode = 'expense' | 'income' | 'transfer' | 'debt';
+
+const MODES: Array<{ value: Mode; label: string }> = [
+  { value: 'expense', label: 'Expense' },
+  { value: 'income', label: 'Income' },
+  { value: 'transfer', label: 'Transfer' },
+  { value: 'debt', label: 'Lend/Borrow' },
+];
+
+const SAVINGS_CHIP = '__savings__';
+
+function compact<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) as T;
+}
+
+export function EntrySheet({ open, preset, onClose }: { open: boolean; preset: EntryPreset; onClose: () => void }) {
+  const s = useStore();
+  const ui = useUI();
+  const editing: Transaction | undefined = preset.editId ? s.transactions.find((t) => t.id === preset.editId) : undefined;
+  const savingsAccount = s.accounts.find((a) => a.kind === 'savings');
+  const spendingAccount = s.accounts.find((a) => a.kind !== 'savings') ?? s.accounts[0];
+
+  // Initial state comes from the transaction being edited, else the preset.
+  const init = useMemo(() => {
+    const t = editing;
+    const savingsDest = t?.type === 'transfer' && t.toAccountId && s.savingsIds.has(t.toAccountId) && !s.savingsIds.has(t.accountId);
+    return {
+      mode: (t?.type ?? (preset.savings ? 'expense' : preset.type) ?? 'expense') as Mode,
+      amount: t?.amount ?? preset.amount ?? 0,
+      categoryId: t?.categoryId ?? preset.categoryId ?? (preset.savings ? SAVINGS_CHIP : undefined),
+      accountId: t?.accountId ?? preset.accountId ?? spendingAccount?.id ?? '',
+      toAccountId: t?.toAccountId ?? preset.toAccountId ?? (savingsAccount && savingsAccount.id !== (preset.accountId ?? spendingAccount?.id) ? savingsAccount.id : s.accounts.find((a) => a.id !== spendingAccount?.id)?.id),
+      goalId: t?.goalId ?? preset.goalId,
+      date: t?.date ?? preset.date ?? todayISO(),
+      note: t?.note ?? '',
+      debtId: t?.debtId ?? preset.debtId,
+      debtAction: t?.debtAction ?? preset.debtAction,
+      direction: preset.direction ?? ('lent' as DebtDirection),
+      person: preset.person ?? '',
+      savingsDest: Boolean(savingsDest),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const [mode, setMode] = useState<Mode>(init.mode);
+  const [amount, setAmount] = useState(init.amount);
+  const [categoryId, setCategoryId] = useState<string | undefined>(init.categoryId);
+  const [accountId, setAccountId] = useState<ID>(init.accountId);
+  const [toAccountId, setToAccountId] = useState<ID | undefined>(init.toAccountId);
+  const [goalId, setGoalId] = useState<ID | undefined>(init.goalId);
+  const [date, setDate] = useState(init.date);
+  const [note, setNote] = useState(init.note);
+  const [noteOpen, setNoteOpen] = useState(Boolean(init.note));
+  const [direction, setDirection] = useState<DebtDirection>(init.direction);
+  const [person, setPerson] = useState(init.person);
+  const [newPerson, setNewPerson] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const fixedDebt = init.debtId ? s.debtById.get(init.debtId) : undefined;
+  const fixedAction: DebtAction | undefined = init.debtAction;
+  const people = useMemo(() => knownPeople(s.debts), [s.debts]);
+  const goals = s.goals.filter((g) => !g.archivedAt || g.id === goalId);
+
+  const isSavingsChip = mode === 'expense' && categoryId === SAVINGS_CHIP;
+  const effectiveTo = isSavingsChip ? savingsAccount?.id : mode === 'transfer' ? toAccountId : undefined;
+  const touchesSavings = Boolean(effectiveTo && (s.savingsIds.has(effectiveTo) || s.savingsIds.has(accountId)));
+  const showGoal = touchesSavings && s.savingsIds.has(effectiveTo!) !== s.savingsIds.has(accountId) && goals.length > 0;
+
+  const canSave =
+    amount > 0 &&
+    Boolean(accountId) &&
+    (mode === 'expense'
+      ? Boolean(categoryId) && (!isSavingsChip || Boolean(savingsAccount && savingsAccount.id !== accountId))
+      : mode === 'income'
+        ? Boolean(categoryId)
+        : mode === 'transfer'
+          ? Boolean(toAccountId && toAccountId !== accountId)
+          : Boolean(fixedDebt || person.trim()));
+
+  const switchMode = (m: Mode) => {
+    if (m === mode) return;
+    setMode(m);
+    if (m === 'expense' || m === 'income') setCategoryId(undefined);
+  };
+
+  async function save() {
+    if (!canSave || saving) return;
+    setSaving(true);
+    try {
+      const base = { amount, date, note: note.trim(), accountId };
+      let input: TxInput;
+      if (isSavingsChip) {
+        input = { ...base, type: 'transfer', toAccountId: savingsAccount!.id, goalId: showGoal ? goalId : undefined };
+      } else if (mode === 'expense' || mode === 'income') {
+        input = { ...base, type: mode, categoryId };
+      } else if (mode === 'transfer') {
+        input = { ...base, type: 'transfer', toAccountId, goalId: showGoal ? goalId : undefined };
+      } else {
+        const debtId = fixedDebt?.id ?? (await ensureDebt(person, direction));
+        const debtAction = fixedAction ?? (direction === 'lent' ? 'lend' : 'borrow');
+        input = { ...base, type: 'debt', debtId, debtAction };
+      }
+      await saveTransaction(compact(input), editing?.id);
+      haptic();
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove() {
+    if (!editing) return;
+    const ok = await ui.confirm({ title: 'Delete this entry?', confirm: 'Delete', destructive: true });
+    if (!ok) return;
+    const deleted = await deleteTransaction(editing.id);
+    onClose();
+    if (deleted) ui.toast('Entry deleted', { label: 'Undo', run: () => void restoreDeleted(deleted) });
+  }
+
+  const account = s.accountById.get(accountId);
+  const dateLabel = date === todayISO() ? 'Today' : formatShortDate(date, date.slice(0, 4) !== todayISO().slice(0, 4));
+  const amountClass = amount === 0 ? ' placeholder' : '';
+  const amountColor = amount > 0 && mode === 'income' ? 'var(--green)' : undefined;
+
+  let sub = '';
+  if (fixedDebt) {
+    const line = debtLine(fixedDebt, s.transactions);
+    const verb = fixedAction === 'collect' ? 'Repayment from' : fixedAction === 'repay' ? 'Repayment to' : fixedAction === 'lend' ? 'Lent to' : 'Borrowed from';
+    sub = `${verb} ${fixedDebt.person} · ${formatKRW(line.outstanding)} outstanding`;
+  } else if (isSavingsChip && savingsAccount) sub = `${account?.name ?? ''} → ${savingsAccount.name}`;
+
+  const accountSelect = (value: ID, onChange: (id: ID) => void, exclude?: ID) => (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Account">
+      {s.accounts
+        .filter((a) => a.id !== exclude)
+        .map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+    </select>
+  );
+
+  const editingDebt = Boolean(editing && editing.type === 'debt');
+
+  return (
+    <Sheet open={open} onClose={onClose} className="entry" bare>
+      <div className="entry-top">
+        {editingDebt || fixedDebt ? (
+          <div className="title3" style={{ textAlign: 'center', fontSize: 17 }}>
+            {editing ? 'Edit entry' : fixedAction === 'collect' || fixedAction === 'repay' ? 'Record repayment' : 'Lend / borrow'}
+          </div>
+        ) : (
+          <Segmented value={mode} options={MODES} onChange={switchMode} />
+        )}
+      </div>
+
+      <div className={`amount-display num${amountClass}${amount >= 1e9 ? ' long' : ''}`} style={{ color: amountColor }} aria-live="polite">
+        {formatKRW(amount)}
+      </div>
+      <div className="entry-sub">{sub}</div>
+
+      <div className="selector">
+        {(mode === 'expense' || mode === 'income') && (
+          <div className="cat-grid">
+            {(mode === 'expense' ? s.expenseCategories : s.incomeCategories).map((c) => (
+              <button
+                key={c.id}
+                className={`cat-chip${categoryId === c.id ? ' on' : ''}`}
+                style={{ ['--chip-color' as string]: c.color }}
+                onClick={() => setCategoryId(c.id)}
+              >
+                <CategoryIcon category={c} />
+                <span className="ellipsis">{c.name}</span>
+              </button>
+            ))}
+            {mode === 'expense' && savingsAccount && (
+              <button className={`cat-chip${isSavingsChip ? ' on' : ''}`} style={{ ['--chip-color' as string]: 'var(--green)' }} onClick={() => setCategoryId(SAVINGS_CHIP)}>
+                <CategoryIcon category={{ icon: '🐷', color: '#34C759' }} />
+                <span className="ellipsis">Savings</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {mode === 'transfer' && (
+          <>
+            <div className="row-label">From</div>
+            <div className="chip-row" style={{ margin: 0 }}>
+              {s.accounts.map((a) => (
+                <button key={a.id} className={`pill${a.id === accountId ? ' on' : ''}`} onClick={() => setAccountId(a.id)}>
+                  {a.name}
+                </button>
+              ))}
+            </div>
+            <div className="row-label" style={{ marginTop: 6 }}>To</div>
+            <div className="chip-row" style={{ margin: 0 }}>
+              {s.accounts.map((a) => (
+                <button key={a.id} className={`pill${a.id === toAccountId ? ' on' : ''}`} disabled={a.id === accountId} style={a.id === accountId ? { opacity: 0.35 } : undefined} onClick={() => setToAccountId(a.id)}>
+                  {a.name}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {mode === 'debt' && fixedDebt && (
+          <div className="debt-info">
+            <div className="headline">{fixedDebt.person}</div>
+            <div className="footnote muted">
+              {fixedDebt.direction === 'lent' ? 'Owes you' : 'You owe'} {formatKRW(debtLine(fixedDebt, s.transactions).outstanding)}
+            </div>
+          </div>
+        )}
+
+        {mode === 'debt' && !fixedDebt && (
+          <>
+            <div style={{ padding: '0 16px 8px' }}>
+              <Segmented
+                value={direction}
+                options={[
+                  { value: 'lent', label: 'I lent money' },
+                  { value: 'borrowed', label: 'I borrowed money' },
+                ]}
+                onChange={setDirection}
+              />
+            </div>
+            <div className="row-label">{direction === 'lent' ? 'To whom?' : 'From whom?'}</div>
+            {newPerson || people.length === 0 ? (
+              <div className="note-input" style={{ marginBottom: 0 }}>
+                <input autoFocus={people.length > 0} placeholder="Name" value={person} onChange={(e) => setPerson(e.target.value)} enterKeyHint="done" maxLength={40} />
+              </div>
+            ) : (
+              <div className="chip-row" style={{ margin: 0 }}>
+                {people.map((p) => (
+                  <button key={p} className={`pill${p === person ? ' on' : ''}`} onClick={() => setPerson(p)}>
+                    {p}
+                  </button>
+                ))}
+                <button
+                  className="pill"
+                  onClick={() => {
+                    setPerson('');
+                    setNewPerson(true);
+                  }}
+                >
+                  + New person
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      <div className="meta-row">
+        <label className={`pill${date !== todayISO() ? ' set' : ''}`}>
+          <IconCalendar />
+          {dateLabel}
+          <input type="date" value={date} max="2100-12-31" onChange={(e) => e.target.value && setDate(e.target.value)} />
+        </label>
+        {mode !== 'transfer' && (
+          <label className="pill">
+            <IconCard />
+            {account?.name ?? 'Account'}
+            {accountSelect(accountId, setAccountId)}
+          </label>
+        )}
+        {showGoal && (
+          <label className={`pill${goalId ? ' set' : ''}`}>
+            <IconTarget />
+            {goalId ? s.goalById.get(goalId)?.name : 'Goal'}
+            <select value={goalId ?? ''} onChange={(e) => setGoalId(e.target.value || undefined)} aria-label="Goal">
+              <option value="">No goal</option>
+              {goals.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!noteOpen && (
+          <button className="pill" onClick={() => setNoteOpen(true)}>
+            <IconNote />
+            Note
+          </button>
+        )}
+      </div>
+      {noteOpen && (
+        <div className="note-input">
+          <IconNote style={{ width: 16, height: 16, color: 'var(--label-2)' }} />
+          <input autoFocus={!note} placeholder="Add a note" value={note} onChange={(e) => setNote(e.target.value)} enterKeyHint="done" maxLength={200} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        </div>
+      )}
+
+      <div className="keypad-area">
+        <Keypad value={amount} onChange={setAmount} />
+        <div className="save-row">
+          {editing && (
+            <button className="btn danger" onClick={remove} aria-label="Delete">
+              <IconTrash />
+            </button>
+          )}
+          <button className="btn" disabled={!canSave || saving} onClick={save}>
+            {editing ? 'Save changes' : 'Save'}
+            {mode === 'transfer' && !editing && <IconArrowRight style={{ width: 18, height: 18 }} />}
+          </button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
